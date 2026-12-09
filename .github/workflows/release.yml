@@ -1,0 +1,38 @@
+name: Draft release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: tests
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Validate tag and extract release notes
+        run: python .github/scripts/release_notes.py $env:GITHUB_REF_NAME release-notes.md
+      - name: Build distribution
+        run: |
+          python -m pip install build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m build
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = @(Get-ChildItem dist -File | ForEach-Object FullName)
+          if ($assets.Count -ne 2) { throw "Expected a wheel and source distribution" }
+          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "Night City Restore $env:GITHUB_REF_NAME" --notes-file release-notes.md @assets

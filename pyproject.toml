@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "night-city-restore"
+dynamic = ["version"]
+description = "Local Steam and Vortex snapshots for Cyberpunk 2077 on Windows"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+
+[project.scripts]
+ncr = "ncr:main"
+
+[tool.setuptools]
+py-modules = ["ncr", "ncr_depots", "ncr_files", "ncr_recovery", "ncr_snapshot", "ncr_version", "ncr_depot_login", "ncr_steam"]
+
+[tool.setuptools.dynamic]
+version = {attr = "ncr_version.__version__"}

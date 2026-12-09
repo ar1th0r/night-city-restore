@@ -1,0 +1,2 @@
+include CHANGELOG.md RELEASING.md ncr.cmd ncr_setup.py test_ncr.py
+include .github/scripts/release_notes.py

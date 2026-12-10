@@ -15,7 +15,7 @@ Each `state-*` directory contains `state.json`, `game/`, `staging/`, and optiona
 | `source_build`, `language` | Original installed build and language reported by Steam at backup time. Written as provenance; `load_state` does not independently validate these fields. |
 | `paths` | Exactly `game`, `staging`, `settings`, each an absolute path string. Live apply additionally requires equality with the selected destination paths. |
 | `files` | `game` and `staging` mappings from relative file paths to `{size, sha256}` records. `size` must be a nonnegative integer (not a Boolean); `sha256` is 64 lowercase hexadecimal characters. |
-| `folders` | `game` and `staging` lists of recorded relative directories, including empty ones for ordinary snapshots. Historical assembly starts with empty directory lists and creates needed file parents. |
+| `folders` | `game` and `staging` lists of recorded relative directories. Ordinary snapshots preserve both lists, including empty directories. Historical snapshots record an empty `folders.game` list and create needed game-file parent directories while copying; `folders.staging` still preserves the recorded staging directories, including empty ones. |
 | `settings` | A file record for the top-level `UserSettings.json`, or `null`. Null leaves live settings untouched. |
 | `links` | Mapping of case-folded game path keys to case-folded staging path keys for observed deployment hardlinks. Both records must exist and match. |
 

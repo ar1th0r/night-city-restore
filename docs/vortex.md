@@ -26,12 +26,6 @@ NCR restores captured deployment files as file content. It does not read/write V
 
 ## Validation for changes
 
-Use the synthetic deployment fixtures in [test_ncr.py](../test_ncr.py), not a live staging directory. Relevant tests are:
+Use the synthetic deployment fixtures in [test_ncr.py](../test_ncr.py), not a live staging directory. The [central regression index](testing.md#fixture-safety-and-coverage) owns the concrete test names for hardlink/copy semantics, staging integrity, and restore/undo coverage. Verify restored bytes and actual file identity, including independent loose files and standalone copies.
 
-- `test_raw_round_trip_preserves_previous_and_vortex_hardlink`
-- `test_vortex_copy_deployment_remains_independent`
-- `test_same_size_corrupt_staging_file_is_detected_before_restore`
-- `test_failed_live_restore_reverses_the_file_moves`
-- `test_interrupted_restore_is_recovered_using_the_journal`
-
-For altered manifest parsing, additionally exercise malformed paths/rows, duplicate targets, and missing source/target files as relevant; existing tests do not establish exhaustive Vortex-format coverage. See [testing.md](testing.md) for safe execution and [compatibility.md](compatibility.md) for mod limits.
+For altered manifest parsing, additionally exercise malformed paths/rows, duplicate targets, and missing source/target files as relevant; existing tests do not establish exhaustive Vortex-format coverage. Follow [testing.md](testing.md) for safe execution and [compatibility.md](compatibility.md) for mod limits.

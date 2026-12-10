@@ -1,4 +1,4 @@
-# Only public source files and release configuration are eligible for staging.
+# Only reviewed public source, documentation, and configuration are eligible for staging.
 *
 !/.gitignore
 !/LICENSE
@@ -24,3 +24,24 @@
 !/.github/workflows/
 !/.github/workflows/ci.yml
 !/.github/workflows/release.yml
+!/AGENTS.md
+!/docs/
+!/docs/architecture.md
+!/docs/state-schema.md
+!/docs/cli.md
+!/docs/vortex.md
+!/docs/steam.md
+!/docs/compatibility.md
+!/docs/safety.md
+!/docs/testing.md
+!/docs/roadmap.md
+!/.agents/
+!/.agents/skills/
+!/.agents/skills/ncr-feature/
+!/.agents/skills/ncr-feature/SKILL.md
+!/.agents/skills/ncr-state/
+!/.agents/skills/ncr-state/SKILL.md
+!/.agents/skills/ncr-vortex/
+!/.agents/skills/ncr-vortex/SKILL.md
+!/.agents/skills/ncr-review/
+!/.agents/skills/ncr-review/SKILL.md

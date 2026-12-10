@@ -1,6 +1,6 @@
 # Night City Restore
 
-Night City Restore (NCR) lets you preserve and restore complete Cyberpunk 2077 installations. Each snapshot captures your game files, installed mods, Vortex staging folder, and game settings, allowing you to return to a working setup whenever a game update or mod change causes problems. NCR automatically detects your Steam installation, game version, build ID, and installed depots.
+Night City Restore (NCR) preserves and restores Cyberpunk 2077 game files, including mods in the game and Vortex staging folders, plus `UserSettings.json` when present. NCR automatically detects your Steam installation, game version, build ID, and installed depots. Savegames and Vortex's profile database need separate backups; see [compatibility and scope](docs/compatibility.md).
 
 ## Requirements
 
@@ -186,11 +186,8 @@ Bug reports, documentation fixes, and pull requests are welcome. For installatio
 
 ## Development
 
-NCR uses the Python standard library. The repository excludes local snapshots, downloaded game files, and mod payloads. Run the tests from this directory.
+NCR uses the Python standard library. The repository excludes local snapshots, downloaded game files, and mod payloads. Start with [development validation and packaging](docs/testing.md); use [architecture](docs/architecture.md) to locate the relevant implementation and technical references.
 
-```powershell
-python -B -m unittest -v
-python -m compileall -q . .github/scripts
-```
+Agent sessions start with the compact [agent guide](AGENTS.md). Repository skills under `.agents/skills/` provide task-specific workflows without duplicating the technical contracts. Read [open questions](docs/roadmap.md) as proposed work, not implemented behavior.
 
 See [releasing](RELEASING.md) and the [changelog](CHANGELOG.md). Released under the [MIT license](LICENSE).

@@ -1,2 +1,11 @@
 include CHANGELOG.md RELEASING.md ncr.cmd ncr_setup.py test_ncr.py
 include .github/scripts/release_notes.py
+include AGENTS.md
+include docs/architecture.md docs/state-schema.md docs/cli.md
+include docs/vortex.md docs/steam.md docs/compatibility.md
+include docs/safety.md docs/testing.md docs/roadmap.md
+include .agents/skills/ncr-feature/SKILL.md
+include .agents/skills/ncr-state/SKILL.md
+include .agents/skills/ncr-vortex/SKILL.md
+include .agents/skills/ncr-review/SKILL.md
+include .github/workflows/ci.yml .github/workflows/release.yml

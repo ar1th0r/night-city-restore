@@ -20,13 +20,20 @@ def validate_record(record):
         raise ValueError("Invalid file record in snapshot.")
 
 
-def load_state(store, name):
+def read_snapshot(store, name):
+    """Return validated snapshot records and its optional historical mod component."""
     if not STATE_ID.fullmatch(name):
         raise ValueError("Pass a state-* directory name from the snapshot store.")
     path = absolute(store / name)
     state = read_json(absolute(path / "state.json"))
-    if not isinstance(state, dict) or type(state.get("schema")) is not int or state["schema"] != 1 or state["id"] != name or state["app"] != APP:
+    if not isinstance(state, dict) or type(state.get("schema")) is not int or state["schema"] not in (1, 2) or state["id"] != name or state["app"] != APP:
         raise ValueError(f"Invalid or incompatible snapshot: {path}")
+    metadata = None
+    if state["schema"] == 2:
+        from ncr_mods import load_component
+        metadata = load_component(path, state)
+    elif "components" in state or exists(path / "mods.json"):
+        raise ValueError("Profile metadata requires snapshot schema 2.")
     VersionPlan.from_json(state)
     paths = state["paths"]
     if (not isinstance(paths, dict) or set(paths) != {"game", "staging", "settings"}
@@ -66,6 +73,12 @@ def load_state(store, name):
     for dest, src in state["links"].items():
         if indexed["game"][dest][1] != indexed["staging"][src][1]:
             raise ValueError(f"Mismatched checksums for hardlink {dest}")
+    return path, state, indexed, metadata
+
+
+def load_state(store, name):
+    """Preserve the existing three-value reader contract for restore/verify callers."""
+    path, state, indexed, _ = read_snapshot(store, name)
     return path, state, indexed
 
 

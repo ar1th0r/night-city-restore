@@ -17,6 +17,7 @@ from unittest.mock import MagicMock, patch
 import ncr as cb
 import ncr_files
 import ncr_recovery
+import ncr_restore
 from ncr_version import __version__
 import ncr_depot_login as depot_login
 from ncr_setup import add_user_path
@@ -333,7 +334,7 @@ class NightCityRestoreTests(unittest.TestCase):
         self.assertIn("Snapshot data to copy: 37 bytes.", dry_run)
         self.assertFalse(self.license.exists())
         self.assertTrue((self.game / "extra.tmp").exists())
-        self.assertFalse(list(self.store.glob("restore-*.json")))
+        self.assertFalse(list(self.store.glob("restore-*/restore-*.json")))
         applied = self.cli("--apply", state.name)
         run = next(line.split()[-1] for line in applied.splitlines() if line.startswith("Undo ID:"))
         self.assertEqual((self.game / EXE).stat().st_ino, original_exe)
@@ -346,11 +347,12 @@ class NightCityRestoreTests(unittest.TestCase):
         self.assertFalse((self.game / "extra.tmp").exists())
         self.assertTrue((self.game / ".ncr-applied.json").is_file())
         self.assertIn("depot plan recorded by the last restore", self.cli("--plan"))
-        previous = self.game.parent / f".{self.game.name}.ncr-{run}" / "before"
+        previous = self.store / run / "originals/staging/mod package"
+        game_originals = self.store / run / "originals/game"
         self.assertEqual((previous / self.mod.relative_to(self.game)).read_bytes(), b"live mod")
-        self.assertEqual((previous / "extra.tmp").read_bytes(), b"new file")
+        self.assertEqual((game_originals / "extra.tmp").read_bytes(), b"new file")
         self.assertFalse((previous / EXE).exists())
-        self.cli("--undo", run)
+        self.cli("--undo", run, "--yes")
         self.assertEqual(self.mod.read_bytes(), b"live mod")
         self.assertTrue(os.path.samefile(self.mod, self.staged_mod))
         self.assertEqual(self.settings.read_bytes(), b"later settings")
@@ -393,7 +395,7 @@ class NightCityRestoreTests(unittest.TestCase):
               redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "Not enough free space")):
             cb.apply(args, self.game)
         self.assertFalse(self.license.exists())
-        self.assertFalse(list(self.store.glob("restore-*.json")))
+        self.assertFalse(list(self.store.glob("restore-*/restore-*.json")))
         self.assertFalse(list(self.game.parent.glob("*.ncr-restore-*")))
 
     def test_cancelled_backup_is_retryable(self):
@@ -430,7 +432,7 @@ class NightCityRestoreTests(unittest.TestCase):
         (state / "staging" / self.staged_mod.relative_to(self.stage)).write_bytes(b"test bad")
         self.assertIn("checksum", self.cli("--apply", state.name, expected=1))
         self.assertTrue(os.path.samefile(self.mod, self.staged_mod))
-        self.assertFalse(list(self.store.glob("restore-*.json")))
+        self.assertFalse(list(self.store.glob("restore-*/restore-*.json")))
 
     def test_previous_restore_marker_is_read_and_excluded_from_backups(self):
         self.cli("--safe")
@@ -448,21 +450,30 @@ class NightCityRestoreTests(unittest.TestCase):
         self.cli("--safe")
         state = self.snapshot()
         self.mod.write_bytes(b"live mod")
-        self.cli("--apply", state.name)
-        journal = next(self.store.glob("restore-*.json"))
-        record = cb.read_json(journal)
-        del record["schema"]
-        cb.write_json(journal, record)
-        for group in record["groups"].values():
-            root = Path(group["root"])
-            workspace = root.with_name(f".{root.name}.ncr-{journal.stem}")
-            workspace.rename(root.with_name(f".{root.name}.ncrb-{journal.stem}"))
-        # The old journal names the old marker in its file moves.
-        (self.game / cb.MARKER).rename(self.game / cb.LEGACY_MARKER)
-        record["groups"]["game"]["new"].remove(cb.MARKER)
-        record["groups"]["game"]["new"].append(cb.LEGACY_MARKER)
-        cb.write_json(journal, record)
-        self.cli("--undo", journal.stem)
+        run = "restore-20261211T000000Z-12345678"
+        journal = self.store / f"{run}.json"
+        stage = ncr_recovery.RestoreDelta("staging", self.stage, legacy=True)
+        game = ncr_recovery.RestoreDelta("game", self.game, legacy=True)
+        stage_rel = self.staged_mod.relative_to(self.stage)
+        game_rel = self.mod.relative_to(self.game)
+        stage.files[stage_rel] = (state / "staging" / stage_rel, {})
+        stage.remove.append(stage_rel)
+        game.links[game_rel] = stage_rel
+        game.generated[Path(cb.LEGACY_MARKER)] = b""
+        game.remove.append(game_rel)
+        for delta in (stage, game):
+            delta.workspace(run).mkdir()
+        self.write(stage.saved(run, "prepared", stage_rel), b"test mod")
+        link = game.saved(run, "prepared", game_rel)
+        link.parent.mkdir(parents=True)
+        os.link(stage.saved(run, "prepared", stage_rel), link)
+        # Only the ownership field is read by this legacy undo fixture.
+        self.write(game.saved(run, "prepared", Path(cb.LEGACY_MARKER)), __import__("json").dumps({"restore": run}).encode())
+        plan = [(d, ncr_recovery.saved_paths(d.name, d.journal_paths())) for d in (stage, game)]
+        ncr_recovery.apply_changes(run, plan)
+        cb.write_json(journal, {"id": run, "status": "applied", "groups": {
+            d.name: {"root": str(d.root), **d.journal_paths()} for d in (stage, game)}})
+        self.cli("--undo", run)
         self.assertEqual(self.mod.read_bytes(), b"live mod")
         self.assertTrue(os.path.samefile(self.mod, self.staged_mod))
         self.assertFalse((self.game / cb.LEGACY_MARKER).exists())
@@ -484,7 +495,7 @@ class NightCityRestoreTests(unittest.TestCase):
         acf.write_bytes(busy)
         self.assertIn("unfinished operation", self.cli("--apply", state.name, "--sync-steam", expected=1))
         self.assertEqual(acf.read_bytes(), busy)
-        self.assertFalse(list(self.store.glob("restore-*.json")))
+        self.assertFalse(list(self.store.glob("restore-*/restore-*.json")))
 
     def test_stale_backup_lock_and_partial_leave_an_existing_snapshot_readable(self):
         self.cli("--safe")
@@ -674,7 +685,7 @@ class NightCityRestoreTests(unittest.TestCase):
         for field in ("UserConfig", "MountedConfig"):
             self.assertEqual(acf_get(app, field), {"language": "german", "BetaKey": "rollback_demo"})
         self.assertEqual((self.game / EXE).read_bytes(), b"build-250")
-        self.cli("--undo", run)
+        self.cli("--undo", run, "--yes")
         self.assertEqual(acf.read_bytes(), original)
         self.assertEqual((self.game / EXE).read_bytes(), b"build-251")
 
@@ -692,7 +703,7 @@ class NightCityRestoreTests(unittest.TestCase):
         self.assertIn("differs from its Steam depot", self.cli("--apply", state.name, "--sync-steam", expected=1))
         self.assertEqual(acf.read_bytes(), original)
         self.assertEqual((self.game / EXE).read_bytes(), b"build-251")
-        self.assertFalse(list(self.store.glob("restore-*.json")))
+        self.assertFalse(list(self.store.glob("restore-*/restore-*.json")))
 
     def test_corrupted_snapshot_cannot_change_active_files(self):
         self.cli("--safe")
@@ -701,7 +712,7 @@ class NightCityRestoreTests(unittest.TestCase):
         self.assertIn("checksum", self.cli("--verify", state.name, expected=1))
         self.assertIn("checksum", self.cli("--apply", state.name, expected=1))
         self.assertEqual((self.game / EXE).read_bytes(), b"build-251")
-        self.assertFalse(list(self.store.glob("restore-*.json")))
+        self.assertFalse(list(self.store.glob("restore-*/restore-*.json")))
 
     def test_store_uses_the_supplied_directory(self):
         self.store = self.store / "states"
@@ -719,21 +730,24 @@ class NightCityRestoreTests(unittest.TestCase):
         exe.write_bytes(b"build-999")
         args = SimpleNamespace(apply=state.name, output_game=None, dry_run=False, sync_steam=False, store=self.store,
                                staging=self.stage, settings=self.settings)
-        rename = Path.rename
+        rename = Path.replace
+        failed = False
 
         def fail_when_installing_exe(source, target):
-            if target == exe and "prepared" in source.parts:
+            nonlocal failed
+            if target == exe and "prepared" in source.parts and not failed:
+                failed = True
                 raise OSError("simulated failure installing the game executable")
             return rename(source, target)
 
-        with (patch.object(Path, "rename", fail_when_installing_exe), redirect_stdout(io.StringIO()),
+        with (patch.object(Path, "replace", fail_when_installing_exe), redirect_stdout(io.StringIO()),
               self.assertRaisesRegex(OSError, "simulated failure")):
             cb.apply(args, self.game)
         self.assertEqual(exe.read_bytes(), b"build-999")
         self.assertEqual(self.mod.read_bytes(), b"live mod")
         self.assertTrue(os.path.samefile(self.mod, self.staged_mod))
         self.assertFalse((self.game / cb.MARKER).exists())
-        self.assertEqual(cb.read_json(next(self.store.glob("restore-*.json")))["status"], "undone")
+        self.assertEqual(cb.read_json(next(self.store.glob("restore-*/restore-*.json")))["status"], "undone")
 
     def test_interrupted_restore_is_recovered_using_the_journal(self):
         from types import SimpleNamespace
@@ -743,22 +757,26 @@ class NightCityRestoreTests(unittest.TestCase):
         args = SimpleNamespace(apply=state.name, output_game=None, dry_run=False, sync_steam=False, store=self.store,
                                staging=self.stage, settings=self.settings)
 
-        def partial_restore(run, plan):
-            stage, paths = plan[0]
-            ncr_recovery.apply_changes(run, [(stage, paths)])
-            raise OSError("interrupted during restore")
+        activate = ncr_restore.activate
+        calls = 0
+        def partial_restore(journal, desired, get_source, guard):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                activate(journal, {"schema": 1, "groups": {"staging": desired["groups"]["staging"]}}, get_source, guard)
+                raise OSError("interrupted during restore")
+            raise OSError("auto-recovery interrupted")
 
-        with (patch.object(cb, "apply_changes", partial_restore),
-              patch.object(cb, "reverse_changes", side_effect=OSError("auto-recovery interrupted")),
+        with (patch.object(ncr_restore, "activate", partial_restore),
               redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "auto-recovery interrupted")):
             cb.apply(args, self.game)
-        journal = next(self.store.glob("restore-*.json"))
+        journal = next(self.store.glob("restore-*/restore-*.json"))
         self.assertEqual(self.staged_mod.read_bytes(), b"test mod")
         self.assertIn(f"--undo {journal.stem}", self.cli("--apply", state.name, expected=1))
         other = self.root / "other-store"
         self.assertIn(f"--undo {journal.stem}", self.cli("--safe-start", "--store", other, expected=1))
         self.assertIn(str(self.store), self.cli("--safe", "--store", other, expected=1))
-        self.cli("--undo", journal.stem)
+        self.cli("--undo", journal.stem, "--yes")
         self.assertEqual(self.staged_mod.read_bytes(), b"live mod")
         self.assertTrue(os.path.samefile(self.mod, self.staged_mod))
         self.assertEqual(cb.read_json(journal)["status"], "undone")
@@ -779,7 +797,7 @@ class NightCityRestoreTests(unittest.TestCase):
         run = next(line.split()[-1] for line in applied.splitlines() if line.startswith("Undo ID:"))
         self.assertEqual(file_to_restore.read_bytes(), b"snapshot file")
         self.assertTrue((dir_to_restore / "empty").is_dir())
-        self.cli("--undo", run)
+        self.cli("--undo", run, "--yes")
         self.assertEqual((file_to_restore / "extra.txt").read_bytes(), b"live extra")
         self.assertEqual(dir_to_restore.read_bytes(), b"live file")
 

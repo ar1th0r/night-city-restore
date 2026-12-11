@@ -12,28 +12,38 @@ Use synthetic temporary trees and fake Steam/Vortex metadata. Never point experi
 | --- | --- |
 | Safe paths | `relative`, `absolute`, `inspect`, `tree`, and `disjoint` in [ncr_files.py](../ncr_files.py) reject traversal/aliases, reserved names, reparse points, case collisions, and overlapping selected roots. Validation cannot eliminate all races with unrelated software. |
 | Exclusive NCR operations | Store and target `.ncr.lock` files use exclusive creation with PID text. Prior `.ncrb.lock` names are recognized. Locks are cooperative files, not OS-wide exclusion against Steam/Vortex. They are not automatically reclaimed after a crash. |
-| Closed clients | `guard_processes` in [ncr.py](../ncr.py) enumerates Windows processes and blocks Cyberpunk, REDlauncher, REDprelauncher, REDmod, Steam, and Vortex by executable name. Checks are repeated at important boundaries, not continuous monitoring. |
+| Closed clients | `guard_processes` in [ncr_processes.py](../ncr_processes.py), re-exported by [ncr.py](../ncr.py), blocks Cyberpunk, REDlauncher, REDprelauncher, REDmod, Steam and Vortex. The standalone offline CLI uses the Vortex subset. Checks repeat at boundaries, not continuously. |
 | Stable backup sources | Checked copies compare size/mtime/inode/device fingerprints, hash copied content, flush copied files, and recheck inventories, settings, appmanifest bytes, and link-pair records before publishing. This is not a filesystem-wide atomic snapshot. |
 | Snapshot integrity | Structural validation precedes use; restored payloads are hashed before activation. SHA-256 covers saved files; SHA-1 additionally checks applicable Steam data. Metadata and hashes are not signed. Use trusted snapshots. |
 | Snapshot isolation | Game/staging hardlinks become separate copied payloads. Moves from private downloads reject multiply linked files, preventing admission of a cache file still shared with a live tree. |
 | Capacity | `capacity` aggregates requirements by destination device and reserves 1 GiB per device. Snapshots count both trees; live apply counts changed copied/generated payloads; standalone counts the game tree. Historical assembly also accounts for outstanding depot data. This is a preflight estimate, not protection against later disk consumption. |
 | Interrupted restore detection | Store journals plus current sibling workspace pointers identify `installing`/`undoing` restores, including a different store. Legacy journal lookup uses the selected store. Missing referenced journals fail closed. |
 
-## Live restore mutation order
+## Opt-in profile capture
 
-`apply_live` in [ncr.py](../ncr.py) compares live data and verifies snapshot payloads, then prepares copies, generated metadata, and hardlinks in target-volume sibling workspaces. It rechecks live fingerprints and writes a journal plus workspace pointers before activation.
+Opt-in capture reads only a checked copy of the closed Vortex database and holds a read lease on the original LOCK file through file capture; it never starts Vortex. The [offline adapter contract](vortex-offline.md) owns exact checks/limits and the separate write/backup/recovery workflow. Schema 2 metadata and its inventory binding are checked before restore; legacy states are not rewritten. Offline status edits are native database batches, not NCR file recovery or a coordinated game/profile transaction.
 
-The journal enters `installing` before `apply_changes` moves old files/directories into `before/`, creates needed directories, and moves prepared files into place. Staging precedes optional settings, game, and optional Steam metadata. A caught failure attempts `reverse_changes` and records `undone`; if reversal fails, NCR reports the recovery ID for explicit undo. Journals are written through a flushed temporary file and replaced. Multiple groups are not one atomic filesystem transaction.
+## Explicit native deployment
 
-Standalone apply uses a scratch sibling and publishes by rename into a new directory. It has no live undo journal. Dry-run performs comparison and verification without activation, capacity preflight, or preparation; a successful preview cannot establish that the real operation will succeed.
+Only the standalone `deploy`/`--deploy` path may use/open Vortex. It delegates to the optional extension and native whole-profile engine after offline database handles are closed. It holds NCR target locks, checks current workspace journals, rejects running game/REDmod processes and unresolved offline writes, and requires a fresh committed private request. Timeouts after commit retain uncertainty; neither database rollback nor game-file undo is automatic. [Native deployment](vortex-deploy.md) owns exact checks, recovery and qualification limits. This is separate from implemented offline managed `--apply --sync-vortex`; combined managed deploy remains unavailable.
 
-## Undo and artifact retention
+## Central live restore and undo
 
-Explicit undo validates the ID, journal schema/groups, original target paths, workspace presence, locks, and pending operations. Applied restores must be undone newest first through the game marker. Reversal uses presence of prepared and backup files to recover partial moves; it refuses conflicting paths and nonempty directories rather than recursively deleting them.
+All new live applies use [central restore points](restore.md) and [journal schema 3](state-schema.md#central-recovery-journal-schema-3). Original group paths, complete file/directory/attribute/link inventories and required original contents are verified before activation. Identical snapshot contents are protected/pinned centrally; unique originals are independently copied, never shared with mutable live hardlinks. Saved pins may make corresponding snapshot files read-only. Missing/corrupt originals fail before undo effects.
 
-Keep journals and sibling workspaces for as long as undo is needed. Undo is intended before subsequent mod deployment or unrelated edits; it can move newly changed files into recovery storage and is not a semantic merge. Do not treat it as protection against arbitrary later modifications.
+Durable payloads live under `--store/restore-ID`. Same-volume placement is recommended; target-volume incoming preparation and verified copies allow another store volume. Small adjacent pointers retain cross-store interrupted/newest detection. Target-local preparation is incoming data only, not a distributed retained backup. Activation uses atomic same-volume file replacements, guarded deletes and empty-directory removal; checked inventories verify the result. No filesystem/DB-wide transaction or power-loss durability is promised.
 
-For a real stale lock or recovery conflict, explain the named artifact and preserve user data. The user-facing recovery procedure is in the README. Never blanket-delete `.partial`, lock, download, or recovery directories to make checks pass.
+Managed apply keeps its strict library preflight and leaves staging unchanged, including current-only instances and the current known root deployment-manifest state. The saved scope nevertheless includes the actual entire pre-apply staging/library and profile-file tree so later edits can be reversed. A private full DB before-image is saved centrally and its supported inverse qualified before file activation; native writes keep their lease/digest/commit handshake. Recovery restores only the supported Cyberpunk profile/manager/deployment/path/selector scope, preserving other games/accounts.
+
+Completed central undo shows the pre-apply timestamp, captured roots and later changes, always requests confirmation (default no), and suggests `--safe`/`--safe --sync-vortex` first if the current setup is wanted as a normal snapshot. `--yes` explicitly answers the question, not integrity/process/path/ownership checks. `--dry-run` previews without activation; legacy undo rejects it rather than silently mutating. Every recovery attempt preserves current scoped files/metadata centrally before overwriting, including retries. Retrying `undoing` resumes its already confirmed target. Required references remain checked; unknown metadata cannot be bypassed merely by confirmation.
+
+A caught apply failure attempts the complete recorded pre-apply scope. Unresolved apply/undo retains blocking journal/pending coordination. Keep all recovery artifacts and inspect stale-lock ownership; do not blanket-delete locks, pointers, payloads or pending records. Savegames/downloads and arbitrary external hook output outside selected roots are not included. Ordinary file-only points have no Vortex DB scope.
+
+## Earlier differential recovery
+
+Existing schema 1/2 and schema-less journals keep their original target-volume `before/`/`prepared/` move workspaces and original override requirements. Their file/DB conflict restrictions remain; they are not retroactively made complete recovery points. Existing schema 2 metadata inverse precedes legacy file reversal and preserves unrelated DB edits. Do not manually relocate older workspaces or use whole-DB restore to bypass a pending compound operation.
+
+Standalone `--output-game` still prepares an independent game tree and publishes it by rename; it creates no live undo point. Snapshot/source safety, reparse rejection, checksums, process guards and capacity checks remain in force.
 
 ## Guarantees not established
 

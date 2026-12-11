@@ -4,26 +4,26 @@ Goal: evolve NCR from file-based snapshots into reproducible, portable Cyberpunk
 
 This planning backlog incorporates the maintainer's post-release draft and the source audit of NCR 1.0.0 on 2026-12-10. **Verified baseline** describes current code; **proposed** describes future work; **research** marks capabilities or formats not established here. Recording an item does not authorize implementation, live-system experiments, or GitHub issue creation. Delivery order is proposed, with no release dates or compatibility promises.
 
-Read current contracts in [architecture](architecture.md), [state schema](state-schema.md), [CLI](cli.md), [Vortex](vortex.md), [Steam](steam.md), [compatibility](compatibility.md), and [safety](safety.md). This roadmap owns future outcomes and decision gates, not copies of those contracts. Every new CLI spelling below is illustrative and **not implemented**.
+Read current contracts in [architecture](architecture.md), [state schema](state-schema.md), [CLI](cli.md), [Vortex](vortex.md), [Steam](steam.md), [compatibility](compatibility.md), and [safety](safety.md). This roadmap owns future outcomes and decision gates, not copies of those contracts. Future CLI spellings are illustrative except the implemented capture, saved-state inspection and offline managed-apply commands explicitly identified below.
 
 ## Verified starting point
 
 | Area | Implemented now | Gap relative to the draft |
 | --- | --- | --- |
-| Snapshot state | Schema 1 stores game/staging files, directories, hashes, observed deployment links, depot plans, original absolute paths, and optional UserSettings. | No semantic mod inventory, profile state, dependency graph, saves, or health report. See `save_locked` in [ncr.py](../ncr.py) and [ncr_snapshot.py](../ncr_snapshot.py). |
-| Restore | Differential live apply reconciles both game and selected staging trees, prepares changes, and retains replaced/removed files for undo. Standalone output copies only the game tree. | No component-selection policy, portable live restore, or Vortex database synchronization. See `compare_tree`, `apply_live`, and `preview` in [ncr.py](../ncr.py). |
-| Vortex | The selected staging path defaults to the conventional location or an override; deployment manifests validate the chosen paths and identify actual hardlinks. | No profile discovery, enabled-state capture, load-order/conflict-rule management, or supported adapter established. |
+| Snapshot state | Ordinary schema 1 plus opt-in schema 2 profile component; both remain readable. | Complete semantic inventory, dependency graph, saves and health report remain open. See [state schema](state-schema.md). |
+| Restore | Live apply records a complete scoped before-inventory and central original contents, reusing identical saved bytes. New schema 3 undo reconciles that scope after later file/mod/deployment edits with confirmation and current-data preservation. Standalone output copies only the game tree. | No general component-selection policy or portable live restore. Strict managed apply creates/selects a new profile against a matching library; combined deploy remains future work. Existing journals retain older limits. See the [restore contract](restore.md). |
+| Vortex | Deployment manifests identify actual hardlinks; opt-in capture reads selected-profile flags and registry records from a closed 2.12.0 database copy. | Capture now uses a closed-database copy and never starts Vortex; normal UI behavior after offline edits still needs qualification. Backed-up offline status edits and strict managed file/profile apply exist. Real first-start qualification, combined deploy, load-order/rules and cross-version guarantees remain open. |
 | Historical builds | Exact Steam content can be assembled with the current mod overlay, current staging library, and current settings. | No earlier mod-version selection or automatic compatibility resolution. See `historical_files` in [ncr_depots.py](../ncr_depots.py). |
 | Integrity and diagnostics | `--verify` hashes recorded snapshot payloads; optional Steam sync checks depot content. | Integrity is not functional health, compatibility, successful loading, or entitlement validation for a different PC. |
 | Portability and saves | Snapshots can be copied as directories and verified elsewhere; live apply requires recorded paths. | Standalone output is not complete migration. Saves and Cloud synchronization are outside current scope. |
 
 ### What happens after the installation changes?
 
-For a live apply to the same recorded roots, the current file reconciliation behaves as follows. This is file-level evidence, not proof of Vortex's internal state.
+For an ordinary file-only live apply to the same recorded roots, reconciliation behaves as follows. Opt-in managed apply instead preserves/validates shared staging and creates/selects a new profile; see the [managed contract](vortex-apply-plan.md). This is file-level evidence, not proof of Vortex's internal state.
 
 | Change since capture | Current apply behavior | Remaining uncertainty or risk |
 | --- | --- | --- |
-| New staged or deployed files, including manual mods | Files absent from the snapshot leave the active trees and are moved into recovery storage. | This is not a Vortex uninstall/disable operation; database entries are not reconciled. |
+| New staged or deployed files, including manual mods | Files absent from the snapshot leave the active trees after their originals are preserved centrally. | File-only apply is not a Vortex uninstall/disable operation; database entries are not reconciled. |
 | Updated or removed captured mods | Captured bytes are restored where different or missing; recorded hardlinks are reconstructed as needed. | Vortex may retain metadata for another version or an uninstalled mod. |
 | Different deployment or disabled mods | The captured game/staging trees and link relationships are restored. Staging-only files do not become newly deployed. | Enabled/disabled and expected-to-load status cannot be inferred reliably from presence alone. |
 | Another Vortex profile selected | File restoration still targets the entire selected staging tree and game tree. | The active profile is not switched. Other profiles sharing that library are not isolated by NCR; next start/deploy/purge behavior needs investigation. |
@@ -35,7 +35,7 @@ Existing round-trip, independent-copy, historical-assembly, and recovery evidenc
 ```text
 B0  Baseline corrections and safety evidence
  |
-M1  Read-only mod inventory and lifecycle model
+M1  Profile-aware inventory and qualified Vortex reader
  +----> H1/H2  Static diagnostics and existing-log analysis
  |
 S1  Component, provenance, and schema design
@@ -47,7 +47,7 @@ S1  Component, provenance, and schema design
 Managed migration also depends on V1; carrying saves depends on S2.
 ```
 
-Arrows describe delivery prerequisites, not a ban on parallel research. M1 can begin with read-only reports without changing persisted snapshots. Do not select a new schema version or start broad restore changes before S1's contract is reviewed.
+Arrows describe delivery prerequisites, not a ban on parallel research. M1 pulled profile-reading research and a narrow S1 contract forward: schema 2 capture is now implemented and synthetically tested. Broader components still require their own contracts. Separate status edits and the strict offline V1 file/profile slice are implemented; real startup and combined deployment remain qualification gates.
 
 ## B0 — Baseline maintenance and safety evidence
 
@@ -66,15 +66,19 @@ Acceptance: each maintenance change has a bounded diff and the relevant checks f
 
 ## M1 — Read-only mod inventory and lifecycle
 
-**Proposed:** `--mods` for the current installation or a saved state, with an optional drift comparison. Report separate dimensions for staged/installed, enabled/disabled, deployed, expected to load, and observed loaded status. A staged file or hardlink is not evidence that a plugin loaded successfully.
+**Partly implemented:** the [M1 checkpoint](m1-mod-inventory-plan.md#implementation-checkpoint-2026-12-11) records versioned metadata and `--safe --sync-vortex`, synthetically validated with legacy readability. Offline capture/status commands and snapshot-only `--mods STATE` inspection are implemented; controlled UI qualification and current/live comparison remain open. The plan owns the remaining status/reporting and managed-apply requirements; listing staging folders alone still does not satisfy M1.
 
-Candidate metadata: mod name and identity, version, Nexus mod/file IDs, manual versus Vortex provenance, profile association, dependencies, and known game-version requirements. Store the source and observation time for each claim; unavailable identity/version/status must remain unknown. Folder names alone are not authoritative mod IDs. Old schema 1 snapshots cannot retrospectively supply profile or dependency facts they never captured.
+**Decision on 2026-12-11:** the [current checkpoint](m1-mod-inventory-plan.md#implementation-checkpoint-2026-12-11) selects external LevelDB-copy capture instead of starting Vortex. Separate profile-list/status/batch/backup/restore commands are implemented. Explicit native `deploy` and `--deploy` via a deploy-only extension are now implemented with synthetic qualification; basic standalone and Autoloot transition trials passed; broader qualification remains open. See [deployment contract](vortex-deploy.md). The strict offline managed-apply slice now has staging preservation and coordinated recovery; extending it to native deployment remains separate work.
 
-**Research:** determine what can be obtained safely from deployment files, local metadata, documented Vortex facilities, and optional external services. No Vortex/Nexus API capability or complete metadata coverage is established by this roadmap.
+**Implemented:** `--mods STATE` with text/JSON reports and explicit legacy unknowns. **Proposed:** current-installation reporting and drift comparison. Separate captured payload, selected-profile activation and observed deployment; loaded status remains outside M1 without independent evidence. Existing schema 1 states cannot retrospectively supply uncaptured profile facts.
 
-**Acceptance:** reports do not mutate targets or start the game. Synthetic scenarios cover newly installed, updated, redeployed, disabled, uninstalled, manually installed mods and a profile switch. Output distinguishes observed file drift from inferred mod status and shows uncertainty instead of inventing facts.
+**Research:** the current adapter verifies Vortex 2.12.0 persistent profile/mod paths through the external LevelDB library. Adapter side effects, coherent capture and version support remain qualification gates. External dependency/Nexus metadata and complete compatibility coverage are separate research; they are not prerequisites for reporting proven profile flags.
+
+**Acceptance:** use the plan's M1 criteria, including disabled-but-captured mods, missing enabled content, multiple profiles, stale data and legacy snapshots. Reporting is read-only. Vortex registry/profile restoration uses the same captured model later, but requires V1's scoped staging and coordinated recovery gates.
 
 ## S1 — Component and provenance model
+
+**Narrow slice implemented on 2026-12-11:** schema 2 adds required, checksummed profile metadata while retaining schema 1 readers/writers for ordinary captures. Exact semantics and older-reader limits belong in [state-schema.md](state-schema.md#schema-2-profile-component). Broader component selection and portability remain proposed below. Strict offline profile restore is now implemented through its separate compound-journal contract.
 
 **Proposed design:** separate the state description from the chosen restore targets and operations. Candidate components are game build/depots and files, mod library and versions, deployment, Vortex profile/rules, dependencies, settings, optional saves, compatibility evidence, and health reports.
 
@@ -123,9 +127,11 @@ Reports use PASS, WARNING, ERROR, and UNKNOWN, with scope, rule/source, freshnes
 
 ### V1: Profile-aware integration research and adapter
 
-Investigate documented interfaces, an extension approach, or a narrowly scoped metadata restore. Direct edits to an internal database are not an assumed or approved implementation strategy. Establish supported versions, data ownership, recovery boundaries, and privacy before choosing an adapter.
+Build further profile integration on the implemented Vortex 2.12 offline LevelDB adapter; archived startup/extension approaches are outside the active plan. The standalone CLI/native Autoloot transitions have basic live qualification. The [managed apply contract](vortex-apply-plan.md) now implements new state-named profiles, offline selection and compound recovery, with strict refusal of missing records or changed shared payloads. Combined native deployment remains proposed; first-start/profile visibility still needs qualification. Autodeploy is a normal operating assumption, so manager startup/profile selection can itself mutate deployed files. Establish supported versions, data ownership, recovery boundaries, and privacy before choosing an adapter.
 
-Desired state includes active profile ID/name, per-profile mod versions/enabled status, conflict/deployment rules, load order, and relevant settings. Decide whether restore updates an existing profile, creates a new one, or offers both. Identity mappings on another PC require separate design.
+Desired state includes active profile ID/name, per-profile mod versions/enabled status, conflict/deployment rules, load order, and relevant settings. The maintainer chose new-profile creation/activation for initial managed restore, using the state name and captured flags; updating existing profiles is outside that scope. Identity mappings on another PC require separate design.
+
+Implemented recovery slice: [centralized restore points and extended undo](vortex-apply-plan.md#centralized-restore-points-and-extended-undo). Group retained payloads under `--store/restore-ID`, recommend same-volume storage without requiring it, and reconstruct the complete pre-apply state using protected identical snapshot content plus additional originals. New schema 3 points implement confirmed recovery after later supported deployment/install/status changes. Older differential points retain old restrictions; live/cross-volume qualification remains separate.
 
 **Acceptance gate:** controlled synthetic/isolated fixtures demonstrate restore followed by Vortex start, deploy, and purge, with clear limits on what is reproduced. Other games/profiles and shared library users remain protected. Metadata writes have backup/recovery and join the restore failure model. No claim of complete Vortex synchronization before this evidence exists.
 
@@ -162,7 +168,7 @@ Research Steam Cloud and cross-progression interactions before enabling restore 
 
 ## Turning this roadmap into bounded work
 
-Recommended next planning slice: the M1 lifecycle/report specification, targeted V1 metadata-source research, and B0's remaining safety work. The current architecture and schema documentation already satisfy the draft's initial documentation tasks; broader profile/API/save-format research and an extended-schema proposal remain outstanding.
+Recommended next slice: qualify the implemented [offline managed apply](vortex-apply-plan.md) through isolated first-start/profile visibility, then design the full recovery scope needed for combined native deploy. Address B0's remaining safety work. The [M1 checkpoint](m1-mod-inventory-plan.md) records the existing capture/reporting baseline. Initial Vortex profile/API source research is recorded in that plan; live compatibility, recovery beyond the offline scope, save formats and broader component schemas remain outstanding.
 
 For each later issue, record: workstream ID, verified baseline and source, requested outcome, exclusions, dependencies, open research decisions, data-loss/privacy risks, acceptance criteria, synthetic regression cases, affected docs, and validation environment. Split research/design from implementation where feasibility is unknown. Create GitHub issues only when requested; this update creates none.
 

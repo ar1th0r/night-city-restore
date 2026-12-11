@@ -31,15 +31,20 @@ Every snapshot can be verified for file integrity and restored whenever needed. 
 
 ## Installation
 
-Download the source archive or wheel from the GitHub release. If you have the source archive, extract it and run these PowerShell commands from that directory.
+Download/extract the source release, then run in PowerShell:
 
 ```powershell
-python -m pip install .
-ncr --version
-ncr --help
+.\setup.cmd
 ```
 
-If you downloaded the wheel, pass its filename to `python -m pip install`. If Python's Scripts folder is missing from PATH, use `python -m ncr` after installing. From a source checkout, `.\ncr.cmd --help` also works. To add that launcher to your user PATH, run `python ncr_setup.py` and open a new PowerShell session.
+Setup uses the available 64-bit Python 3.11–3.15 to prepare a private Python environment, checksum-verified Node LTS and pinned classic-level. It installs no global packages, requires no administrator rights, starts no user applications by default and prepares both commands. Optional `--vortex-extension` installs the deploy extension while Vortex is closed. Open a new PowerShell afterward:
+
+```powershell
+ncr --version
+ncr-vortex --help
+```
+
+[Setup details and options](docs/setup.md) cover custom/private targets, offline-runtime trust and direct wheel installation. Python remains a prerequisite; setup does not install Python itself. First setup needs network access. From a development checkout, `.\ncr.cmd` and `.\ncr-vortex.cmd` use current source code and can reuse the prepared runtime.
 
 ## Create Snapshot
 
@@ -67,6 +72,61 @@ ncr --verify state-2.5-20261208T180000Z-a1b2c3d4 --store 'D:\NightCityRestore'
 ```
 
 - `--verify` reads the saved game files, Vortex staging files, and `UserSettings.json` if present.
+
+### Capture Vortex profile metadata
+
+Optional `--safe --sync-vortex` saves a Cyberpunk profile, manager mod IDs and raw enabled/disabled flags from Vortex's **closed, persistent database**. NCR never starts Vortex for capture. No companion extension is required. Existing schema 1 states and earlier metadata remain readable; new offline metadata requires this updated reader.
+
+The optional feature requires Windows, Vortex 2.12.0, Node.js and `classic-level@3.0.0`. Ordinary NCR operations do not require Node. [Private setup](docs/setup.md) prepares those dependencies. An existing `%USERPROFILE%\VortexReader` runtime remains a fallback when no managed setup is present; runtime operations never install dependencies automatically. Select another runtime with `--vortex-runtime DIR` or `NCR_VORTEX_RUNTIME`.
+
+Close Steam, Vortex and the game, then run:
+
+```powershell
+python -B -m ncr --safe --sync-vortex
+# Optional selectors; the executable is inspected for its version, never started.
+python -B -m ncr --safe --sync-vortex --vortex-profile PROFILE_ID --vortex-runtime 'D:\NCR-Runtime'
+```
+
+The CLI reports `reading Vortex profile metadata from a verified database copy; Vortex remains closed.` It holds a read lease on the existing database LOCK file through capture, checks original bytes/fingerprints, reads only a protected copy, and rejects source drift. Default user data is `%APPDATA%\Vortex`; use `--vortex-data DIR` for a different root. `--vortex-node EXE` selects Node. The normal NCR process/recovery guards still apply.
+
+`--verify` includes the required `mods.json`. Flags are historical intent, separate from deployment and successful loading. A missing raw entry stays distinguishable from explicit false. Historical `--game-version`/`--depots` combinations for profile capture remain unavailable.
+
+### Restore with a new Vortex profile, without deployment
+
+With Steam, Vortex and the game closed, a state captured with profile metadata can also create a **new profile named after the state** and select it offline. If that name already exists, NCR uses the first free suffix `-0`, `-1`, etc., ignoring case within Cyberpunk profiles. Existing profiles are preserved:
+
+```powershell
+ncr --apply STATE --sync-vortex --dry-run
+ncr --apply STATE --sync-vortex
+```
+
+NCR requires every captured manager instance and its complete staged payload to still match, including disabled mods. Missing or changed instances cause an abort. Existing profiles and staging bytes stay intact; additional current library instances are retained without enabling them in the new profile. Saved true/false/absent flags keep their meaning. Ordinary file-only apply keeps its existing behavior, and old states remain readable.
+
+The command restores game/settings files, backs up the native database privately, then creates/selects the new profile in one checked database batch. Vortex stays closed; no deploy is requested. Keep the printed Undo ID and original path overrides. New central managed undo can revert later mod installations/removals, status changes and deployment edits in its recorded scope after preview and confirmation. `--vortex-backups DIR` selects shared Vortex coordination; repeat that override for undo. Native backup payloads for new points are inside their central restore folder.
+
+A later Vortex start may deploy under its normal automation settings. Opening it is a separate action; first-start/profile visibility still needs manual qualification. Combined `ncr --apply --sync-vortex --deploy` is unavailable. See the [managed apply contract](docs/vortex-apply-plan.md) and [isolated test checklist](TESTS.md#managed-offline-apply-qualification).
+
+### Inspect saved snapshot mods
+
+Use the state name printed by capture, with the same store. Steam, Vortex, Node and the original installation are not needed for this read-only view:
+
+```powershell
+python -B -m ncr --mods state-2.5-20261208T180000Z-a1b2c3d4 --store 'D:\NightCityRestore'
+python -B -m ncr --mods state-2.5-20261208T180000Z-a1b2c3d4 --store 'D:\NightCityRestore' --json
+```
+
+The view shows the saved profile and groups activated, explicitly deactivated and absent profile entries separately. It also shows names/versions, manager IDs, captured staging-file counts and recorded deployment hardlinks. Missing manager records and missing/empty staging payloads remain visible. These are captured facts, not a check that mods load successfully.
+
+Older states remain readable. If no profile metadata was captured, the view explicitly reports unknown profile/activation information; it does not invent flags from staging folders or today's Vortex profile. `--mods` requires a state name and accepts only `--store` and `--json`. It verifies metadata integrity and snapshot structure; use `--verify` for full payload hashes. The [CLI contract](docs/cli.md#saved-mod-report) defines the JSON format and coverage labels.
+
+### Standalone Vortex CLI
+
+`ncr-vortex` is a separate offline database CLI for inspection and controlled tests. Start with `list-profiles` and the read-only mod lists. The [complete command reference and test order](ncr-vortex/README.md) describes all commands/options, atomic status changes, backups, full-database restore and optional native deployment. From a checkout use `.\ncr-vortex.cmd`.
+
+Many users enable autodeploy: a later Vortex start/profile selection can immediately deploy files. Treat that as a separate deployment-capable action, not a passive UI check. Managed snapshot/profile integration currently supports the offline slice above. Explicit standalone deployment is available through the optional deploy extension; basic standalone/Autoloot live qualification has passed; broader qualification remains open. The abandoned startup implementation is preserved in the [archive](archive/README.md), outside active runtime.
+
+
+To request Vortex's native whole-profile deployment without clicking its menu, first close Vortex and run `.\ncr-vortex.cmd install-extension`. Then use `ncr-vortex deploy PROFILE_ID` or add `--deploy` to an offline `enable`, `disable` or `set-mods` command. Vortex opens if needed and remains open; a different active profile fails rather than being switched implicitly. The [deployment contract](docs/vortex-deploy.md) describes completion checks and recovery; offline capture still never opens Vortex.
 
 ## Restore Snapshot
 
@@ -147,7 +207,7 @@ The JSON saves exact depot and manifest IDs for later. For a build outside Steam
 | Game settings | `%LOCALAPPDATA%\CD Projekt Red\Cyberpunk 2077\UserSettings.json` | `--settings` |
 | Snapshots | `%LOCALAPPDATA%\NightCityRestore` | `--store` |
 
-Use the same store for backup, verify, apply, and undo. It holds `state-*` snapshots, cached downloads, restore journals, and temporary `.ncr-*.partial` folders. Live restores need write access to the destination and nearby recovery folders.
+Use the same store for backup, verify, apply, and undo. It holds `state-*` snapshots, cached downloads and central `restore-ID/` points. A new point groups its journal, complete pre-apply inventory, protected reused contents, additional originals and managed DB backup. Identical contents are retained without another full copy; additional originals are complete files. Same-volume storage is recommended; cross-volume storage uses verified copies. Live restore also needs access for small target-local pointers and temporary incoming activation files; no large durable before-images are retained there. See the [restore contract](docs/restore.md).
 
 ### Launch without Steam Running
 
@@ -163,13 +223,24 @@ Close the game, Steam, and Vortex. Use the Undo ID printed by `--apply` and undo
 ncr --undo restore-20261208T180000Z-a1b2c3d4 --store 'D:\NightCityRestore'
 ```
 
-If a restore was interrupted, use the ID from its `restore-*.json` journal. Keep the journal, the store, and the `.*.ncr-restore-*` folders beside affected targets. Use the same path overrides as the original restore. If a stale `.ncr.lock` file blocks recovery, check its PID and remove that lock once NCR and the game clients have stopped. If undo reports a conflicting file or a nonempty directory, move the new contents to a separate safe location and retry. Keep completed recovery folders and journals for as long as you want the option to undo. When retiring a completed restore, remove its recovery folders before removing its journal.
+For new central points, first preview:
+
+```powershell
+ncr --undo RESTORE_ID --dry-run
+ncr --undo RESTORE_ID
+```
+
+Undo names the pre-apply timestamp, captured roots and later changes, then asks `[y/N]`. Later installed mods, flags and edited files in that scope will be overwritten/removed. To keep the current setup as a reusable snapshot, cancel and use `--safe` (with `--sync-vortex` for profile metadata) first. `--yes` explicitly confirms for noninteractive use. Before each recovery attempt NCR also preserves current scoped data under the central point; this is recovery storage, not a normal snapshot. Savegames/downloads outside captured roots are not reverted. File-only applies have no Vortex DB recovery.
+
+Keep `STORE/RESTORE_ID/` intact. The journal lives at `STORE/RESTORE_ID/RESTORE_ID.json`; small adjacent target pointers locate interrupted operations from other stores. An interrupted `installing`/`undoing` operation resumes with the same ID and original overrides. Running clients, missing/corrupt originals, invalid paths or newer restores remain blocking errors. No Vortex startup/deploy is part of undo.
+
+Existing flat journals and their target-local `before/` workspaces retain the older undo behavior and are not upgraded retroactively. They do not gain recovery for arbitrary later edits. Never manually move those artifacts or use a whole-DB restore to bypass a pending compound operation. Inspect stale lock ownership before removing a stopped owner's lock. Retain recovery data while undo is needed; do not delete references or payloads to force checks to pass.
 
 ## Limits and troubleshooting
 
 - **Storage.** A snapshot needs room for the combined game and staging trees, including separate copies of deployed hardlink pairs. A live restore needs space for changed files, a standalone copy needs space for the whole game tree, and both use a 1 GiB reserve per destination volume. Historical downloads can need more space for depot content. Interrupted backups can leave a `.ncr-*.partial` folder. With NCR stopped, move that folder aside or remove it to reclaim space, then rerun the backup. Historical files already moved out of the private cache may need to download again.
 - **Supported installations.** NCR targets the Windows Steam build. Restore paths must match the paths recorded by the snapshot. Use `--output-game` to inspect a snapshot elsewhere. Symbolic links, junctions, aliased Windows paths, and case collisions are rejected. Live Vortex hardlinks require the game and staging paths to share an NTFS volume.
-- **Vortex and settings.** NCR captures files and recorded deployment hardlinks. Vortex's profiles, load order database, download archives, and Cyberpunk save files need separate backups. An absent `UserSettings.json` in the snapshot leaves the current settings alone.
+- **Vortex and settings.** NCR captures files and recorded deployment hardlinks. Optional sync captures narrow profile flags and can create/select a new profile against a matching library; load order/rules, archives and saves are outside that contract and need separate backups. An absent `UserSettings.json` in the snapshot leaves the current settings alone.
 - **Permissions.** Close the game, REDlauncher, Steam, and Vortex before taking a snapshot or restoring. NCR needs write access to the snapshot store, live restore targets, and parent directories where it puts locks and recovery folders. Check the named path and clear the Steam manifest's read-only attribute before using `--sync-steam`.
 - **Steam sync and downloads.** Steam may still update or verify the game when reopened. Branch availability and entitlement are controlled by Steam. Use exact depot manifests if the local branch cache is incomplete. Keep DepotDownloader QR output, manifest details that identify your account, and any local logs private.
 - **Snapshot integrity.** Verify snapshots you created or received from a trusted source. Checksums detect corruption. Keep an independent backup for disk failure and power loss. Undo is intended for use before making further changes or redeploying mods.

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Capture Vortex 2.12 profile metadata from a checked offline LevelDB copy and inspect saved intent with `--mods STATE`; ordinary schema 1 snapshots remain readable.
+- Add the separate `ncr-vortex` CLI for profile/mod lists, backed-up offline status batches and database backup/recovery. Optional `deploy`/`--deploy` delegates whole-profile deployment to a dedicated Vortex extension.
+- Add strict `--apply --sync-vortex`: validate the existing library, create/select a fresh state-derived profile with numbered names on collision, and keep Vortex closed.
+- Store new live recovery points centrally under `--store`; reuse protected identical snapshot contents and support confirmed undo after later scoped mod/deployment/file changes. Preserve existing journal readers and their original limits.
+- Add private per-user setup with a pinned Node/classic-level runtime and installed CLI launchers; preserve the abandoned capture bridge as an inactive source archive.
+- Recheck file stability after pre-undo preservation, refusing activation if live files changed during the backup.
+
+Compatibility review before release: new central undo prompts with default no; noninteractive callers must explicitly pass `--yes`. New schema 2 snapshots and schema 3 recovery journals need a supporting NCR reader. Release-version selection remains pending; no new release is declared here.
+
 ## 1.0.0
 
 - First public release of Night City Restore for Steam and Vortex on Windows.

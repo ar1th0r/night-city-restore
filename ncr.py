@@ -19,66 +19,20 @@ from ncr_files import (
     fingerprint, identifier, inspect, lock, option_path, path_key, read_json, regular_file, relative, tree, write_json,
 )
 from ncr_recovery import (
-    FILE_GROUPS, RESTORE_ID, RestoreDelta, apply_changes, check_pending_restore, check_pending_target,
-    journal_write, reverse_changes, saved_paths,
+    FILE_GROUPS, RESTORE_ID, RestoreDelta, check_pending_restore, check_pending_target,
+    journal_write, reverse_changes, saved_paths, restore_journal,
 )
-from ncr_snapshot import LEGACY_MARKER, MARKER, load_state, snapshot_marker, verify, verify_file
+from ncr_snapshot import LEGACY_MARKER, MARKER, load_state, read_snapshot, snapshot_marker, verify, verify_file
+from ncr_mods import COMPONENT, component, encoded, print_snapshot_report, snapshot_report
+from ncr_vortex_loader import capture_profile, check_capture
+from ncr_processes import BLOCKING, guard_processes
 from ncr_version import __version__
 from ncr_steam import (
     APP, EXE, MAIN, VersionPlan, app_metadata, depot_files, game_paths, installed, installed_branch, product_version,
     public_branches, resolve_branch, steam_install_record, steam_root,
 )
 
-BLOCKING = {"cyberpunk2077.exe", "redlauncher.exe", "redprelauncher.exe",
-            "redmod.exe", "steam.exe", "vortex.exe"}
 LOCK_FILENAME = ".ncr.lock"
-
-
-def guard_processes():
-    if os.name != "nt":
-        return
-    import ctypes
-    from ctypes import wintypes
-
-    class ProcessEntry(ctypes.Structure):
-        _fields_ = [
-            ("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("pid", wintypes.DWORD),
-            ("heap", ctypes.c_size_t), ("module", wintypes.DWORD), ("threads", wintypes.DWORD),
-            ("parent", wintypes.DWORD), ("priority", wintypes.LONG), ("flags", wintypes.DWORD),
-            ("exe", wintypes.WCHAR * 260),
-        ]
-
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    snapshot = kernel.CreateToolhelp32Snapshot
-    snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-    snapshot.restype = wintypes.HANDLE
-    first, following = kernel.Process32FirstW, kernel.Process32NextW
-    for read in (first, following):
-        read.argtypes = [wintypes.HANDLE, ctypes.POINTER(ProcessEntry)]
-        read.restype = wintypes.BOOL
-    close = kernel.CloseHandle
-    close.argtypes = [wintypes.HANDLE]
-    handle = snapshot(2, 0)  # TH32CS_SNAPPROCESS
-    if handle == wintypes.HANDLE(-1).value:
-        raise ctypes.WinError(ctypes.get_last_error())
-    entry = ProcessEntry()
-    entry.size = ctypes.sizeof(entry)
-    blocking = set()
-    try:
-        if not first(handle, ctypes.byref(entry)):
-            raise ctypes.WinError(ctypes.get_last_error())
-        while True:
-            if entry.exe.casefold() in BLOCKING:
-                blocking.add(entry.exe)
-            if not following(handle, ctypes.byref(entry)):
-                error = ctypes.get_last_error()
-                if error != 18:  # ERROR_NO_MORE_FILES
-                    raise ctypes.WinError(error)
-                break
-    finally:
-        close(handle)
-    if blocking:
-        raise ValueError("Close these processes before continuing: " + ", ".join(sorted(blocking)))
 
 
 def installed_plan(steam, game, app_bytes):
@@ -163,10 +117,10 @@ def save(args, game, acf):
             locks.enter_context(lock(target_lock(target)))
             check_pending_target(target)
         check_pending_restore(args.store, game)
-        save_locked(args, game, acf)
+        save_locked(args, game, acf, locks)
 
 
-def save_locked(args, game, acf):
+def save_locked(args, game, acf, resources):
     guard_processes()
     staged = args.staging
     regular_file(acf)
@@ -182,6 +136,20 @@ def save_locked(args, game, acf):
     links, loose = deployed_links(game, staged, game_files, staged_files)
     settings_before = fingerprint(regular_file(args.settings)) if exists(args.settings) else None
     settings_size = settings_before[0] if settings_before is not None else None
+    capture = None
+    if getattr(args, "sync_vortex", False):
+        capture = capture_profile(args.vortex_exe, args.vortex_profile, game, staged, args.store,
+                                  resources=resources, data=args.vortex_data, runtime=args.vortex_runtime, node=args.vortex_node)
+        guard_processes()
+        if acf.read_bytes() != app_bytes:
+            raise ValueError("The Steam app manifest changed during Vortex metadata capture.")
+        for name, root in roots.items():
+            after = {}
+            tree(root, after)
+            if before[name] != after:
+                raise ValueError("Source files changed during Vortex metadata capture; retry with idle clients.")
+        if settings_before != (fingerprint(inspect(args.settings)) if exists(args.settings) else None):
+            raise ValueError("UserSettings.json changed during Vortex metadata capture.")
     base_size = (settings_size or 0) + sum(size for _, size in staged_files.values())
     cached = set()
     if wanted.depots != current.depots:
@@ -248,12 +216,23 @@ def save_locked(args, game, acf):
             wanted = replace(wanted, version=observed_patch)
             state_id = snapshot_id(wanted)
         final = args.store / state_id
-        write_json(path / "state.json", {
-            "schema": 1, "id": state_id, "app": APP, **asdict(wanted),
+        state = {
+            "schema": 2 if capture is not None else 1, "id": state_id, "app": APP, **asdict(wanted),
             "source_build": current.build, "language": language,
             "paths": {"game": str(game), "staging": str(staged), "settings": str(args.settings)},
             "files": inventory, "folders": saved_folders, "settings": saved_settings, "links": links,
-        })
+        }
+        if capture is not None:
+            check_capture(capture)
+            metadata = component(capture, state)
+            data = encoded(metadata)
+            with (path / COMPONENT).open("xb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            state["components"] = {"mods": {"path": COMPONENT, "formatVersion": metadata["formatVersion"],
+                                          "size": len(data), "sha256": digest(path / COMPONENT)}}
+        write_json(path / "state.json", state)
         path.rename(final)
     except BaseException:
         for source, dest in reversed(moved):
@@ -404,20 +383,30 @@ def undo_restore(args, game):
     run = args.undo
     if not RESTORE_ID.fullmatch(run):
         raise ValueError("Pass the restore-* ID printed by --apply.")
-    path = absolute(args.store / f"{run}.json")
+    path = restore_journal(args.store, run)
     record = read_json(path)
+    if record.get("schema") == 3:
+        from ncr_restore import undo
+        undo(args, game, path, record, guard_processes)
+        return
+    if args.dry_run:
+        raise ValueError("--undo --dry-run requires a central schema 3 restore point; legacy undo was not executed.")
     if not isinstance(record, dict) or record.get("id") != run or record["status"] not in ("applied", "installing", "undoing"):
         raise ValueError(f"This restore is unavailable for undo: {path}")
     roots = {"staging": args.staging, "settings": args.settings, "game": game}
     groups = record["groups"]
     if (not isinstance(groups, dict) or not {"game", "staging"} <= groups.keys()
-            or groups.keys() - (roots.keys() | {"steam"}) or record.get("schema") not in (None, 1)):
+            or groups.keys() - (roots.keys() | {"steam"}) or record.get("schema") not in (None, 1, 2)):
         raise ValueError(f"Invalid recovery groups or schema in {path}")
     if "steam" in groups:
         roots["steam"] = steam_manifest_path(game)
     disjoint(args.store, *roots.values())
     plan = []
     with ExitStack() as locks:
+        managed = None
+        if record.get("schema") == 2:
+            from ncr_vortex.managed import Managed
+            managed = locks.enter_context(Managed(args, game, guard_processes, saved=record["vortex"]))
         for name in ("staging", "settings", "game", "steam"):
             if name not in groups:
                 continue
@@ -438,16 +427,25 @@ def undo_restore(args, game):
             marker = game / (MARKER if exists(game / MARKER) else LEGACY_MARKER)
             if not exists(marker) or read_json(absolute(marker)).get("restore") != run:
                 raise ValueError("Undo the most recently applied restore first.")
+        if managed:
+            managed.check_recovery(record, path)
         record["status"] = "undoing"
         journal_write(path, record)
+        if managed:
+            managed.publish_pending(path)
+            managed.rollback_metadata()
+            record["vortex"]["phase"] = "reverted"
+            journal_write(path, record)
         reverse_changes(run, plan)
+        if managed:
+            managed.clear_pending()
         record["status"] = "undone"
         journal_write(path, record)
     print(f"Restored the files replaced or removed by {run}.")
 
 
-def apply_live(args, game, snapshot, state, indexed):
-    targets = {"staging": args.staging, "game": game}
+def apply_live(args, game, snapshot, state, indexed, metadata=None):
+    targets = {"staging": args.staging, "game": game, "settings": args.settings}
     if not game.is_dir():
         raise ValueError("The active game installation was not found.")
     for name, target in {**targets, "settings": args.settings}.items():
@@ -461,6 +459,12 @@ def apply_live(args, game, snapshot, state, indexed):
         targets["steam"] = acf
 
     with ExitStack() as locks:
+        managed = None
+        if getattr(args, "sync_vortex", False):
+            if metadata is None:
+                raise ValueError("--apply --sync-vortex requires a state with captured profile metadata.")
+            from ncr_vortex.managed import Managed
+            managed = locks.enter_context(Managed(args, game, guard_processes))
         if not args.dry_run:
             for target in targets.values():
                 locks.enter_context(lock(target_lock(target)))
@@ -471,10 +475,15 @@ def apply_live(args, game, snapshot, state, indexed):
         baseline = {name: inspection(path, name not in FILE_GROUPS) for name, path in targets.items()}
         steam_delta, steam_hashes = (plan_steam_sync(args, game, acf, state, indexed["game"])
                                      if args.sync_steam else (None, None))
-        stage = compare_tree("staging", args.staging, snapshot / "staging", indexed["staging"],
-                             state["folders"]["staging"], baseline["staging"])
+        if managed:
+            managed.validate_stage(snapshot, state, indexed, metadata, baseline["staging"])
+            stage = RestoreDelta("staging", args.staging)
+            stage.unchanged = len(baseline["staging"][0])
+        else:
+            stage = compare_tree("staging", args.staging, snapshot / "staging", indexed["staging"],
+                                 state["folders"]["staging"], baseline["staging"])
         deltas = [stage]
-        if "settings" in targets:
+        if state["settings"] is not None:
             settings = compare_tree("settings", args.settings, snapshot / "UserSettings.json",
                                     {".": (Path(), state["settings"])}, [], baseline["settings"])
             deltas.append(settings)
@@ -502,81 +511,19 @@ def apply_live(args, game, snapshot, state, indexed):
         if args.dry_run:
             return
 
-        run = identifier("restore").removeprefix("state-")
-        journal_path = args.store / f"{run}.json"
-        marker = snapshot_marker(state, indexed["game"], restore=run)
-        game_delta.generated[Path(MARKER)] = (json.dumps(marker, ensure_ascii=False, indent=2) + "\n").encode()
-        capacity([(delta.root.parent, delta.copy_bytes + sum(map(len, delta.generated.values())))
-                  for delta in deltas] + [(args.store, 0)])
-        workspaces = []
-        try:
-            for delta in deltas:
-                workspace = delta.workspace(run)
-                workspace.mkdir()
-                workspaces.append(workspace)
-                for rel, (source, entry) in delta.files.items():
-                    copy_checked(source, delta.saved(run, "prepared", rel), entry["size"], sha256=entry["sha256"])
-                for rel, contents in delta.generated.items():
-                    target = delta.saved(run, "prepared", rel)
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with target.open("xb") as file:
-                        file.write(contents)
-                        file.flush()
-                        os.fsync(file.fileno())
-            for rel, stage_rel in game_delta.links.items():
-                target = game_delta.saved(run, "prepared", rel)
-                source = (stage.saved(run, "prepared", stage_rel) if stage_rel in stage.files
-                          else stage.root / stage_rel)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                os.link(source, target)
-            plan = [(delta, saved_paths(delta.name, delta.journal_paths())) for delta in deltas]
-            guard_processes()
-            for name, path in targets.items():
-                if inspection(path, name not in FILE_GROUPS) != baseline[name]:
-                    raise ValueError(f"Live files changed during restore preparation: {path}")
-            record = {"schema": 1, "id": run, "status": "prepared",
-                      "groups": {delta.name: {"root": str(delta.root), **delta.journal_paths()} for delta in deltas}}
-            journal_write(journal_path, record)
-            for workspace in workspaces:
-                journal_write(workspace / "journal.json", {"journal": str(journal_path)})
-        except BaseException:
-            for workspace in workspaces:
-                discard_tree(workspace)
-            journal_path.unlink(missing_ok=True)
-            raise
+        from ncr_restore import apply as apply_central
+        marker = snapshot_marker(state, indexed["game"])
+        apply_central(args, game, snapshot, state, indexed, deltas, managed, marker, guard_processes)
 
-        record["status"] = "installing"
-        journal_write(journal_path, record)
-
-        try:
-            print(f"Applying restore: {run}", flush=True)
-            apply_changes(run, plan)
-            record["status"] = "applied"
-            journal_write(journal_path, record)
-        except BaseException:
-            print(f"Reversing the incomplete restore. Recovery ID: {run}", file=sys.stderr)
-            try:
-                reverse_changes(run, plan)
-                record["status"] = "undone"
-                journal_write(journal_path, record)
-            except (OSError, ValueError) as recovery_error:
-                raise ValueError(f'Recovery incomplete. Run --undo {run} --store "{args.store}". '
-                                 f"{recovery_error}") from recovery_error
-            raise
-    print(f"Restored: {game}")
-    print(f"Undo ID: {run}")
-    for delta in deltas:
-        if delta.remove:
-            print(f"Previous {delta.name} files: {delta.workspace(run) / 'before'}")
 
 
 def apply(args, game):
     guard_processes()
-    path, state, indexed = load_state(args.store, args.apply)
+    path, state, indexed, metadata = read_snapshot(args.store, args.apply)
     if args.output_game:
         preview(args, path, state, indexed["game"])
     else:
-        apply_live(args, game, path, state, indexed)
+        apply_live(args, game, path, state, indexed, metadata)
 
 def safe_start(game, store):
     executable = absolute(game / EXE)
@@ -605,14 +552,15 @@ def parser() -> argparse.ArgumentParser:
     action.add_argument("--apply", metavar="STATE", help="Restore a snapshot")
     action.add_argument("--undo", metavar="RESTORE", help="Undo the latest live restore using its recovery ID")
     action.add_argument("--verify", metavar="STATE", help="Verify snapshot files against SHA-256 checksums")
+    action.add_argument("--mods", metavar="STATE", help="Inspect a snapshot's saved profile and mod status")
     action.add_argument("--safe-start", action="store_true", help="Start Cyberpunk2077.exe directly with Steam closed")
     version = cli.add_mutually_exclusive_group()
     version.add_argument("--game-version", dest="version", metavar="PATCH|BRANCH|BUILD", help="Select a patch, branch name, or Steam build ID")
     version.add_argument("--depots", type=Path, metavar="JSON", help="Use an exact depot plan or a snapshot's state.json")
-    cli.add_argument("--json", action="store_true", help="Print reusable JSON with --plan")
+    cli.add_argument("--json", action="store_true", help="Print reusable JSON with --plan or --mods")
     cli.add_argument("--keep-file", action="append", default=[], metavar="RELPATH",
                      help="Keep a particular current game file when assembling a historical version (repeatable)")
-    cli.add_argument("--store", type=Path, help="Directory for state-* snapshots and downloaded depot files")
+    cli.add_argument("--store", type=Path, help="Directory for snapshots, central restore points and downloaded depot files")
     cli.add_argument("--steam", type=Path, help="Steam installation directory")
     cli.add_argument("--game", type=Path, help="Cyberpunk installation directory")
     cli.add_argument("--staging", type=Path, help="Vortex staging directory")
@@ -621,23 +569,46 @@ def parser() -> argparse.ArgumentParser:
     cli.add_argument("--manifests", type=Path, help="Additional directory containing binary Steam depot manifests")
     cli.add_argument("--downloader", type=Path, metavar="EXE", help="Download missing content via DepotDownloader and Steam QR login")
     cli.add_argument("--output-game", type=Path, metavar="DIR", help="Restore the game files into a new directory for inspection")
-    cli.add_argument("--dry-run", action="store_true", help="Show the file changes and copy size for a live restore")
+    cli.add_argument("--dry-run", action="store_true", help="Preview a live apply or central undo without activation")
+    cli.add_argument("--yes", action="store_true", help="Explicitly confirm discarding later changes during central --undo")
     cli.add_argument("--sync-steam", action="store_true", help="Record a verified branch restore in Steam's install manifest")
+    cli.add_argument("--sync-vortex", action="store_true", help="Capture profile metadata with --safe or create/select a state-named profile with live --apply")
+    cli.add_argument("--vortex-exe", type=Path, metavar="EXE", help="Read Vortex.exe version metadata; never launch it")
+    cli.add_argument("--vortex-data", type=Path, metavar="DIR", help="Vortex user data directory containing state.v2")
+    cli.add_argument("--vortex-runtime", type=Path, metavar="DIR", help="Directory with node_modules/classic-level@3.0.0")
+    cli.add_argument("--vortex-node", type=Path, metavar="EXE", help="Node.js executable for the offline database helper")
+    cli.add_argument("--vortex-profile", metavar="ID", help="Select a Vortex profile ID; defaults to the active profile")
+    cli.add_argument("--vortex-backups", type=Path, metavar="DIR", help="Vortex coordination/standalone backup root; new restore payloads use --store")
     return cli
 
 
 def main(argv: list[str] | None = None) -> int:
     cli = parser()
     args = cli.parse_args(argv)
+    if args.mods is not None and any(value for name, value in vars(args).items() if name not in {"mods", "store", "json"}):
+        cli.error("--mods accepts only --store and --json; it reads saved snapshot data only")
     historical = args.version or args.depots
+    if args.sync_vortex and (not (args.safe or args.apply) or historical or args.output_game):
+        cli.error("--sync-vortex requires installed --safe or live --apply")
+    if any(getattr(args, name) is not None for name in ("vortex_exe", "vortex_data", "vortex_runtime", "vortex_node", "vortex_backups")) and not (args.sync_vortex or args.undo):
+        cli.error("Vortex selectors require --sync-vortex or --undo")
+    if args.vortex_profile is not None and not (args.safe and args.sync_vortex):
+        cli.error("--vortex-profile requires --safe --sync-vortex; managed apply always creates a new profile")
+    if args.vortex_backups is not None and not (args.apply or args.undo):
+        cli.error("--vortex-backups requires managed --apply or --undo")
+    if args.vortex_profile is not None and (not args.vortex_profile or len(args.vortex_profile) > 256
+                                          or any(ord(c) < 32 for c in args.vortex_profile)):
+        cli.error("--vortex-profile requires a nonempty profile ID of at most 256 characters")
     if args.output_game and not args.apply:
         cli.error("--output-game requires --apply")
-    if args.dry_run and (not args.apply or args.output_game):
-        cli.error("--dry-run requires --apply to the live installation")
+    if args.dry_run and (not (args.apply or args.undo) or args.output_game):
+        cli.error("--dry-run requires live --apply or central --undo")
+    if args.yes and not args.undo:
+        cli.error("--yes requires --undo")
     if args.sync_steam and (not args.apply or args.output_game):
         cli.error("--sync-steam requires --apply to the live installation")
-    if args.json and not args.plan:
-        cli.error("--json requires --plan")
+    if args.json and not (args.plan or args.mods is not None):
+        cli.error("--json requires --plan or --mods")
     if historical and not (args.safe or args.plan):
         cli.error("--game-version and --depots require --safe or --plan")
     if args.downloader and not (args.safe and historical):
@@ -647,6 +618,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
         args.store = option_path(args.store or local / "NightCityRestore")
+        if args.mods is not None:
+            report = snapshot_report(args.store, args.mods)
+            if args.json:
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+            else:
+                print_snapshot_report(report)
+            return 0
         if args.verify:
             verify(args.store, args.verify)
             return 0
@@ -694,7 +672,7 @@ def main(argv: list[str] | None = None) -> int:
             found = shutil.which("DepotDownloader.exe")
             if found:
                 args.downloader = Path(found)
-        for option in ("depots", "content", "manifests", "downloader", "output_game"):
+        for option in ("depots", "content", "manifests", "downloader", "output_game", "vortex_exe", "vortex_data", "vortex_runtime", "vortex_node", "vortex_backups"):
             value = getattr(args, option)
             if value is not None:
                 setattr(args, option, option_path(value))
@@ -709,7 +687,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.downloader and (args.downloader.suffix.lower() != ".exe" or not args.downloader.is_file()):
             raise ValueError("--downloader requires the path to DepotDownloader.exe.")
         if args.dry_run:
-            apply(args, game)
+            if args.undo:
+                undo_restore(args, game)
+            else:
+                apply(args, game)
             return 0
         with lock(args.store / LOCK_FILENAME):
             if args.apply:

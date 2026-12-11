@@ -40,7 +40,7 @@ These checks do not prove power-loss durability, malicious concurrent-writer saf
 
 The wheel contains the declared core modules and the separate `ncr_vortex` package mapped from `ncr-vortex/`, including its offline helper/npm manifests/Node pin. Entry points are `ncr`, `ncr-vortex` and `ncr-setup`. It must exclude `ncr_bridge`, startup owners, archived capture extension JS and archived files. The new optional deploy extension (`index.js`, `core.js`, `info.json`) must be included; its test runner stays source-only. The source distribution additionally includes tests, source launchers/setup.cmd, docs/skills and the verified historical ZIP through [MANIFEST.in](../MANIFEST.in). Check all linked files in the source archive, installed help/version and synthetic legacy `--mods --json` dispatch from outside the checkout.
 
-[ci.yml](../.github/workflows/ci.yml) runs synthetic tests, syntax compilation and installed CLI checks across Windows/Python 3.11â€“3.15. [release.yml](../.github/workflows/release.yml) reuses CI and prepares draft releases. Local results do not imply the remote matrix ran. Release actions require authorization from [RELEASING.md](../RELEASING.md).
+[ci.yml](../.github/workflows/ci.yml) runs synthetic tests, syntax compilation and installed CLI checks across Windows/Python 3.11-3.15. [release.yml](../.github/workflows/release.yml) reuses CI and prepares draft releases. Local results do not imply the remote matrix ran. Release actions require authorization from [RELEASING.md](../RELEASING.md).
 
 ## Documentation and agent checks
 

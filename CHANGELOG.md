@@ -8,7 +8,7 @@
 - Store new live recovery points centrally under `--store`; reuse protected identical snapshot contents and support confirmed undo after later scoped mod/deployment/file changes. Preserve existing journal readers and their original limits.
 - Add private per-user setup with a pinned Node/classic-level runtime and installed CLI launchers; preserve the abandoned capture bridge as an inactive source archive.
 - Recheck file stability after pre-undo preservation, refusing activation if live files changed during the backup.
-- Explicitly set the current user as owner of newly created private roots, including elevated Windows sessions, while retaining strict ownership/ACL validation for existing roots.
+- Explicitly set current-user ownership and an exact protected user-only DACL on newly created private roots, including elevated Windows sessions; retain strict validation without takeover for existing roots.
 
 Compatibility review before release: new central undo prompts with default no; noninteractive callers must explicitly pass `--yes`. New schema 2 snapshots and schema 3 recovery journals need a supporting NCR reader. Release-version selection remains pending; no new release is declared here.
 

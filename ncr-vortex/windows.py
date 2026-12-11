@@ -1,7 +1,6 @@
 """Minimal Windows token/ACL checks for private database copies and backups."""
 
 import ctypes
-import subprocess
 from ctypes import wintypes as w
 from pathlib import Path
 
@@ -26,6 +25,14 @@ signature(a, "GetNamedSecurityInfoW", [w.LPWSTR, ctypes.c_int, w.DWORD, ctypes.P
 signature(a, "GetSecurityDescriptorControl", [ctypes.c_void_p, ctypes.POINTER(w.WORD), ctypes.POINTER(w.DWORD)])
 signature(a, "GetAclInformation", [ctypes.c_void_p, ctypes.c_void_p, w.DWORD, ctypes.c_int])
 signature(a, "GetAce", [ctypes.c_void_p, w.DWORD, ctypes.POINTER(ctypes.c_void_p)])
+signature(a, "ConvertStringSecurityDescriptorToSecurityDescriptorW",
+          [w.LPCWSTR, w.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(w.ULONG)])
+signature(a, "GetSecurityDescriptorOwner",
+          [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(w.BOOL)])
+signature(a, "GetSecurityDescriptorDacl",
+          [ctypes.c_void_p, ctypes.POINTER(w.BOOL), ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(w.BOOL)])
+signature(a, "SetNamedSecurityInfoW",
+          [w.LPWSTR, ctypes.c_int, w.DWORD, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p], w.DWORD)
 
 
 def sid_string(pointer):
@@ -66,12 +73,24 @@ def protect_created_directory(root):
     if not root.is_dir() or root.lstat().st_file_attributes & 0x400:
         raise ValueError("Private root must be a real private directory")
     sid = user_sid()
-    # Elevated tokens can default new objects to the Administrators group.
-    # Set this new root's owner explicitly; never relax the validator instead.
-    for options in (("/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F"),
-                    ("/setowner", f"*{sid}")):
-        subprocess.run(["icacls", str(root), *options], check=True,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    # Replace the entire new root's DACL: inherited-only removal would leave
+    # explicit grants supplied by an elevated token or temporary-directory API.
+    descriptor, owner, dacl = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+    if not a.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            f"O:{sid}D:P(A;OICI;FA;;;{sid})", 1, ctypes.byref(descriptor), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        defaulted, present = w.BOOL(), w.BOOL()
+        if (not a.GetSecurityDescriptorOwner(descriptor, ctypes.byref(owner), ctypes.byref(defaulted))
+                or not a.GetSecurityDescriptorDacl(descriptor, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(defaulted))):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not owner or not present.value or not dacl:
+            raise ValueError("Invalid private directory descriptor")
+        error = a.SetNamedSecurityInfoW(str(root), 1, 0x80000000 | 1 | 4, owner, None, dacl, None)
+        if error:
+            raise ctypes.WinError(error)
+    finally:
+        k.LocalFree(descriptor)
     private_directory(root)
 
 

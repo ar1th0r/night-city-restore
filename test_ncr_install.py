@@ -141,12 +141,25 @@ class PrivateSetupTests(unittest.TestCase):
         from ncr_vortex import windows
         root = self.root / "new-private-root"
         root.mkdir()
-        with patch.object(windows.subprocess, "run", wraps=subprocess.run) as called:
-            windows.protect_created_directory(root)
-        commands = [call.args[0] for call in called.call_args_list]
-        self.assertEqual(len(commands), 2)
-        self.assertEqual(commands[0][2], "/inheritance:r")
-        self.assertEqual(commands[1], ["icacls", str(root), "/setowner", "*" + windows.user_sid()])
+        windows.protect_created_directory(root)
+        script = ("$a=[IO.Directory]::GetAccessControl($env:NCR_TEST_ACL_ROOT); "
+                  "[Console]::WriteLine($a.GetOwner([Security.Principal.SecurityIdentifier]).Value+'|'+"
+                  "$a.AreAccessRulesProtected+'|'+@($a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])).Count)")
+        result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                                env={**os.environ, "NCR_TEST_ACL_ROOT": str(root)}, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(result.stdout.strip(), windows.user_sid() + "|True|1")
+        windows.private_directory(root)
+
+    def test_new_private_root_removes_explicit_foreign_grants(self):
+        from ncr_vortex import windows
+        root = self.root / "new-root-with-extra-grant"
+        root.mkdir()
+        subprocess.run(["icacls", str(root), "/grant:r", "*S-1-1-0:(OI)(CI)R"],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        with self.assertRaises(ValueError):
+            windows.private_directory(root)
+        windows.protect_created_directory(root)
         windows.private_directory(root)
 
 

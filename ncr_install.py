@@ -35,7 +35,7 @@ def atomic_json(path, value):
 
 
 def prepare_root(root):
-    from ncr_vortex.windows import private_directory, user_sid
+    from ncr_vortex.windows import private_directory, protect_created_directory
     marker = root / "ncr-install-root.json"
     if root.exists():
         if not marker.is_file() or read_json(marker) != {"schema": 1, "kind": "ncr-managed-tools"}:
@@ -43,9 +43,7 @@ def prepare_root(root):
         private_directory(root)
         return
     root.mkdir(parents=True)
-    subprocess.run(["icacls", str(root), "/inheritance:r", "/grant:r", f"*{user_sid()}:(OI)(CI)F"],
-                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    private_directory(root)
+    protect_created_directory(root)
     atomic_json(marker, {"schema": 1, "kind": "ncr-managed-tools"})
 
 

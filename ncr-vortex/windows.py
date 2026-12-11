@@ -1,6 +1,7 @@
 """Minimal Windows token/ACL checks for private database copies and backups."""
 
 import ctypes
+import subprocess
 from ctypes import wintypes as w
 from pathlib import Path
 
@@ -57,6 +58,21 @@ def user_sid():
             k.LocalFree(ctypes.cast(output, ctypes.c_void_p))
     finally:
         k.CloseHandle(token)
+
+
+def protect_created_directory(root):
+    """Protect a directory just created by this caller, before copying private data."""
+    root = Path(root)
+    if not root.is_dir() or root.lstat().st_file_attributes & 0x400:
+        raise ValueError("Private root must be a real private directory")
+    sid = user_sid()
+    # Elevated tokens can default new objects to the Administrators group.
+    # Set this new root's owner explicitly; never relax the validator instead.
+    for options in (("/inheritance:r", "/grant:r", f"*{sid}:(OI)(CI)F"),
+                    ("/setowner", f"*{sid}")):
+        subprocess.run(["icacls", str(root), *options], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    private_directory(root)
 
 
 def private_directory(root):

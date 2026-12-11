@@ -47,9 +47,7 @@ def private(path):
     from . import windows as security
     if not path.exists():
         path.mkdir(parents=True)
-        from .windows import user_sid
-        subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", f"*{user_sid()}:(OI)(CI)F"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
+        security.protect_created_directory(path)
     security.private_directory(path)
 
 
@@ -150,10 +148,7 @@ class Offline:
             root = absolute(Path(temporary))
             # TemporaryDirectory creates the root first; protect it before copying private database bytes.
             from . import windows
-            from .windows import user_sid
-            subprocess.run(["icacls", str(root), "/inheritance:r", "/grant:r", f"*{user_sid()}:(OI)(CI)F"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=True)
-            windows.private_directory(root)
+            windows.protect_created_directory(root)
             copied = root / "state.v2"
             source_digest = copy_database(source, copied, records)
             yield copied, records, source_digest

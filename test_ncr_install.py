@@ -137,5 +137,17 @@ class PrivateSetupTests(unittest.TestCase):
         self.assertEqual(important.read_bytes(), b"keep")
         self.assertEqual(list(self.target.iterdir()), [important])
 
+    def test_new_private_root_sets_current_user_owner_before_validation(self):
+        from ncr_vortex import windows
+        root = self.root / "new-private-root"
+        root.mkdir()
+        with patch.object(windows.subprocess, "run", wraps=subprocess.run) as called:
+            windows.protect_created_directory(root)
+        commands = [call.args[0] for call in called.call_args_list]
+        self.assertEqual(len(commands), 2)
+        self.assertEqual(commands[0][2], "/inheritance:r")
+        self.assertEqual(commands[1], ["icacls", str(root), "/setowner", "*" + windows.user_sid()])
+        windows.private_directory(root)
+
 
 if __name__ == "__main__": unittest.main()

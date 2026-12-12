@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Capture format 3 installed-package registration and reconstruct fully captured missing/updated/edited mod packages during managed apply, preserving current versions alongside mapped saved instances. Central undo restores the exact supported pre-apply package presence/absence. Earlier metadata formats remain readable with strict matching; collections and native lifecycle qualification remain outside this feature.
+
 - Capture Vortex 2.12 profile metadata from a checked offline LevelDB copy and inspect saved intent with `--mods STATE`; ordinary schema 1 snapshots remain readable.
 - Add the separate `ncr-vortex` CLI for profile/mod lists, backed-up offline status batches and database backup/recovery. Optional `deploy`/`--deploy` delegates whole-profile deployment to a dedicated Vortex extension.
 - Add strict `--apply --sync-vortex`: validate the existing library, create/select a fresh state-derived profile with numbered names on collision, and keep Vortex closed.

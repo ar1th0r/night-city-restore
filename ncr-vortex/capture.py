@@ -32,7 +32,7 @@ def capture_profile(executable, profile, game, staging, store, *, resources, dat
     resources.enter_context(lease(provider.database))
     print("reading Vortex profile metadata from a verified database copy; Vortex remains closed.", file=sys.stderr, flush=True)
     with provider.copied() as (copied, records, source_digest):
-        view = provider.run("dump", copied)
+        view = provider.run("capture", copied)
     if inventory(provider.database) != records:
         raise ValueError("Vortex database changed during capture.")
     selected = profile or view["activeProfileId"]
@@ -47,13 +47,15 @@ def capture_profile(executable, profile, game, staging, store, *, resources, dat
         raise ValueError("Persisted Vortex game/staging paths do not match the selected NCR paths.")
     if any(row.get("installationState") == "installing" for row in selected["mods"]):
         raise ValueError("Vortex has an incomplete mod installation.")
-    observation = {"selection": "explicit" if profile else "active",
+    mods = [{**row, **({"registration": view["registrations"][row["id"]]} if row["managerRecord"] else {})}
+            for row in selected["mods"]]
+    observation = {"formatVersion": 3, "selection": "explicit" if profile else "active",
                    "handoff": {"method": "closed-db-copy-v1", "databaseSha256": source_digest},
                    "sourceProof": {"database": provider.database, "records": records},
-                   "view": {"vortexVersion": "2.12.0", "exporterVersion": "0.4.0-offline",
+                   "view": {"vortexVersion": "2.12.0", "exporterVersion": "0.5.0-offline",
                             "observedAt": datetime.now(timezone.utc).isoformat(),
                             "payload": {"profile": {key: selected[key] for key in ("id", "name", "active")},
-                                        "mods": selected["mods"], "needToDeploy": view["needToDeploy"]}}}
+                                        "mods": mods, "needToDeploy": view["needToDeploy"]}}}
     validate_capture(observation)
     return observation
 

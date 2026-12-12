@@ -39,6 +39,7 @@ class Managed:
         self.pending = self.provider.backups / "pending.json"
         self.owns_pending = False
         self.pending_expected = None
+        self.packages = None
 
     def __enter__(self):
         try:
@@ -90,6 +91,8 @@ class Managed:
     def validate_stage(self, snapshot, state, indexed, metadata, baseline):
         if metadata is None:
             raise ValueError("--apply --sync-vortex requires captured profile metadata; use ordinary --apply for legacy states.")
+        if metadata["formatVersion"] == 3:
+            return self.validate_reconstruction(snapshot, state, indexed, metadata, baseline)
         self.view = self.observe("dump")
         if source_roots(self.provider, self.view) != (self.game, self.args.staging):
             raise ValueError("Persisted Vortex game/staging roots differ from the selected restore roots.")
@@ -154,6 +157,49 @@ class Managed:
         self.records = inventory(self.provider.database)
         print(f"Vortex profile: create {self.plan['profile']['name']} ({profile_id}); select offline; deployment not requested.")
         print(f"Shared staging is preserved; {len(live.keys() - wanted.keys())} additional files retained.")
+
+    def validate_reconstruction(self, snapshot, state, indexed, metadata, baseline):
+        from .reconstruct import Packages, inside
+        self.view = self.observe("capture")
+        if source_roots(self.provider, self.view) != (self.game, self.args.staging):
+            raise ValueError("Persisted Vortex game/staging roots differ from the selected restore roots.")
+        if not self.view["profiles"]:
+            raise ValueError("Vortex must already manage a Cyberpunk profile; initial game setup is not supported.")
+        for row in metadata["mods"]:
+            if row["managerRecord"] and row["enabled"] is True and not any(
+                    inside(key, path_key(relative(row["installationPath"]))) for key in indexed["staging"]):
+                raise ValueError(f"Enabled mod has no captured payload: {row['id']}")
+        self.packages = Packages(snapshot, state, indexed, metadata, self.view, baseline, self.game, self.args.staging)
+        live, live_dirs, _ = baseline
+        controls = re.compile(r"vortex\.deployment\.(?:[a-z0-9_-]+\.)?(?:json|msgpack)")
+        current_paths = [path_key(relative(mod["installationPath"])) for mod in self.view["registrations"].values()]
+        for key, (rel, record) in indexed["staging"].items():
+            if any(inside(key, prefix) for prefix in self.packages.prefixes.values()):
+                continue
+            if (rel.parent == Path() and controls.fullmatch(key) and key not in state["links"].values()
+                    and not any(inside(key, prefix) for prefix in current_paths)):
+                if key in live_dirs:
+                    raise ValueError(f"Expected a Vortex staging manifest file, not a directory: {rel}")
+                print(f"Keeping current Vortex staging manifest state: {rel}; not mod package content.")
+                continue
+            if key not in live:
+                raise ValueError(f"Captured staging payload is missing: {rel}")
+            verify_file(self.args.staging / live[key][0], record)
+        profile_id = uuid4().hex
+        self.plan = self.observe("managed-plan", {"id": profile_id, "name": state["id"],
+            "mods": [{k: v for k, v in row.items() if k != "registration"} for row in self.packages.mods],
+            "registrations": self.packages.registrations, "now": int(time.time() * 1000)})
+        if "rejected" in self.plan:
+            raise ValueError("Managed Vortex preflight rejected: " + self.plan["rejected"])
+        self.plan["packages"] = [{"sourceId": key, "id": target, "installationPath": path.as_posix()}
+                                 for key, (target, path) in self.packages.mapping.items() if key != target]
+        folder = self.profile_folder()
+        if exists(folder):
+            raise ValueError("New Vortex profile folder already exists; no profile was created.")
+        disjoint(self.provider.database, self.provider.backups, folder, self.game,
+                 self.args.staging, self.args.settings, snapshot)
+        self.records = inventory(self.provider.database)
+        print(f"Vortex profile: create {self.plan['profile']['name']} ({profile_id}); select offline; deployment not requested.")
 
     def profile_folder(self):
         return absolute(self.provider.data / "cyberpunk2077/profiles" / self.plan["profile"]["id"])

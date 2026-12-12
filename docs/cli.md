@@ -31,7 +31,7 @@ Exactly one action is required, apart from argparse's `--help` exit.
 | `--dry-run` | With live `--apply` or schema 3 `--undo`; no target activation. Apply compares/verifies; undo checks originals and lists all later changes. Legacy undo rejects this modifier. It does not qualify preparation, available capacity or activation. |
 | `--yes` | Requires `--undo`; explicitly confirms overwriting the recorded scope for central recovery. Running-client, integrity, path, pending and newest-first guards still apply. |
 | `--sync-steam` | Requires live `--apply`; may accompany `--dry-run`. Validates the cached branch and exact depot content before planning an appmanifest replacement. |
-| `--sync-vortex` | With installed `--safe`, captures a checksummed profile component through a verified database copy. With live `--apply`, strictly validates the shared library, creates a state-named profile and selects it offline. Neither starts Vortex. Historical capture, standalone output and undo combinations are rejected. |
+| `--sync-vortex` | With installed `--safe`, captures a checksummed format 3 profile/registration component through a verified database copy. With live `--apply`, reconstructs fully captured packages when necessary, creates a state-named profile and selects it offline. Legacy metadata formats 1/2 retain strict library matching. Neither starts Vortex. Historical capture, standalone output and undo combinations are rejected. |
 | `--vortex-exe EXE` | With sync or managed undo, reads installed Vortex.exe ProductVersion, never launches it. Default `%ProgramFiles%\Vortex\Vortex.exe`. |
 | `--vortex-profile ID` | Requires `--safe --sync-vortex`; nonempty profile ID, at most 256 characters. Omit to use the active profile; the chosen profile must belong to Cyberpunk 2077. |
 | `--vortex-data DIR` | With sync or managed undo; user-data root containing `state.v2`, default `%APPDATA%\Vortex`. |
@@ -49,7 +49,7 @@ Absent `--game`, exactly one valid Steam game installation must be discovered. `
 
 Mutating save/apply/undo actions take the store lock. Dry-run bypasses it. Verify and plan do not provide a locked, transactionally stable view. The complete safety boundaries are in [safety.md](safety.md).
 
-Profile capture and managed apply/undo require closed clients, Node and the pinned classic-level library. They have no Vortex launch/extension, native `--get`, stale-export or automatic-install fallback. See [offline contract](vortex-offline.md) for runtime limits and the separate `ncr-vortex` commands. That standalone CLI offers explicit [native deployment](vortex-deploy.md), independent of capture/apply. Snapshot `--mods STATE` needs none of those dependencies. [Managed apply](vortex-apply-plan.md) owns strict matching, offline selection and compound recovery; `ncr --apply --sync-vortex --deploy` remains unavailable.
+Profile capture and managed apply/undo require closed clients, Node and the pinned classic-level library. They have no Vortex launch/extension, native `--get`, stale-export or automatic-install fallback. See [offline contract](vortex-offline.md) for runtime limits and the separate `ncr-vortex` commands. That standalone CLI offers explicit [native deployment](vortex-deploy.md), independent of capture/apply. Snapshot `--mods STATE` needs none of those dependencies. [Managed apply](vortex-apply-plan.md) owns legacy matching, format 3 reconstruction, offline selection and compound recovery; `ncr --apply --sync-vortex --deploy` remains unavailable.
 
 ## Central undo confirmation
 

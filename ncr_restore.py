@@ -417,6 +417,16 @@ def forward(before, snapshot, state, indexed, marker, generated, managed):
     if managed:
         for rel, row in before["groups"]["staging"]["files"].items():
             sources["staging", rel] = generated.parent / relative(row["source"])
+        if managed.packages:
+            group = desired["groups"]["staging"]
+            folders = set(group["folders"])
+            for rel, source, record in managed.packages.files.values():
+                key = rel.as_posix()
+                group["files"][key] = {**record, "readonly": False}
+                sources["staging", key] = source
+                folders.update(p.as_posix() for p in rel.parents if p != Path())
+            folders.update(p.as_posix() for p in managed.packages.folders)
+            group["folders"] = sorted(folders)
     for group in desired["groups"].values():
         for row in group["files"].values():
             link = row.get("link")
@@ -427,6 +437,8 @@ def forward(before, snapshot, state, indexed, marker, generated, managed):
     for dest, src in state["links"].items():
         game_path = indexed["game"][dest][0].as_posix()
         stage_path = indexed["staging"][src][0].as_posix()
+        if managed and managed.packages:
+            stage_path = managed.packages.stage_path(stage_path).as_posix()
         desired["groups"]["game"]["files"][game_path]["link"] = {"group": "staging", "path": stage_path}
         desired["groups"]["game"]["files"][game_path]["readonly"] = desired["groups"]["staging"]["files"][stage_path]["readonly"]
     contents = (json.dumps(marker, ensure_ascii=False, indent=2) + "\n").encode()
@@ -434,6 +446,16 @@ def forward(before, snapshot, state, indexed, marker, generated, managed):
     (generated / "marker.json").write_bytes(contents)
     desired["groups"]["game"]["files"][MARKER] = {"size": len(contents), "sha256": hashlib.sha256(contents).hexdigest(), "readonly": False}
     sources["game", MARKER] = generated / "marker.json"
+    if managed and managed.packages:
+        for key, data in managed.packages.manifests.items():
+            rel = indexed["game"][key][0]
+            target = generated / "manifests" / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("xb") as stream:
+                stream.write(data); stream.flush(); os.fsync(stream.fileno())
+            desired["groups"]["game"]["files"][rel.as_posix()] = {
+                "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "readonly": False}
+            sources["game", rel.as_posix()] = target
     if state["settings"] is not None:
         desired["groups"]["settings"].update(exists=True, kind="file", folders=[], files={".": {**state["settings"], "readonly": False}})
         sources["settings", "."] = snapshot / "UserSettings.json"

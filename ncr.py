@@ -479,6 +479,11 @@ def apply_live(args, game, snapshot, state, indexed, metadata=None):
             managed.validate_stage(snapshot, state, indexed, metadata, baseline["staging"])
             stage = RestoreDelta("staging", args.staging)
             stage.unchanged = len(baseline["staging"][0])
+            if managed.packages:
+                for rel, source, record in managed.packages.files.values():
+                    stage.files[rel] = (source, record)
+                    stage.report.append(("add", rel))
+                stage.mkdir = sorted(managed.packages.folders, key=lambda p: len(p.parts))
         else:
             stage = compare_tree("staging", args.staging, snapshot / "staging", indexed["staging"],
                                  state["folders"]["staging"], baseline["staging"])
@@ -487,9 +492,17 @@ def apply_live(args, game, snapshot, state, indexed, metadata=None):
             settings = compare_tree("settings", args.settings, snapshot / "UserSettings.json",
                                     {".": (Path(), state["settings"])}, [], baseline["settings"])
             deltas.append(settings)
+        stage_index = managed.packages.mapped_index() if managed and managed.packages else indexed["staging"]
+        links = ({key: path_key(managed.packages.stage_path(indexed["staging"][src][0]))
+                  for key, src in state["links"].items()} if managed and managed.packages else state["links"])
         game_delta = compare_tree("game", game, snapshot / "game", indexed["game"], state["folders"]["game"],
-                                  baseline["game"], state["links"], stage, indexed["staging"],
+                                  baseline["game"], links, stage, stage_index,
                                   steam_hashes=steam_hashes)
+        if managed and managed.packages:
+            for key, data in managed.packages.manifests.items():
+                rel = indexed["game"][key][0]
+                game_delta.files.pop(rel, None)
+                game_delta.generated[rel] = data
         deltas.append(game_delta)
         if steam_delta and steam_delta.generated:
             deltas.append(steam_delta)

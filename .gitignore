@@ -85,6 +85,7 @@
 !/docs/vortex-deploy.md
 !/docs/vortex-apply-plan.md
 !/ncr-vortex/managed.py
+!/ncr-vortex/reconstruct.py
 !/test_ncr_vortex_apply.py
 !/ncr_restore.py
 !/test_ncr_restore.py

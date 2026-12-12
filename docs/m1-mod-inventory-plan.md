@@ -22,7 +22,9 @@ The [offline contract](vortex-offline.md) owns the source-verified Vortex 2.12 s
 
 ## Next decisions after CLI testing
 
-The [managed apply contract](vortex-apply-plan.md) now implements new state-named profiles, durable offline selection and compound recovery. The strict first release refuses missing records or changed shared payloads before activation. Synthetic qualification does not authorize applying a real state. Real first-start/profile visibility and combined native deployment remain separate gates.
+The [managed apply contract](vortex-apply-plan.md) now implements new state-named profiles, durable offline selection and compound recovery. The current managed implementation refuses missing records or changed shared payloads before activation. Synthetic qualification does not authorize applying a real state. Broader first-start/profile visibility and combined native deployment remain separate gates.
+
+On 2026-12-12 the maintainer required restoration after captured mods are removed or updated. Strict refusal is therefore an interim implementation limit, not the final product contract. The [reconstruction requirement](vortex-apply-plan.md#proposed-package-reconstruction-requirement-2026-12-12) owns metadata-sufficiency, coexistence and recovery questions; implementation is still outstanding. Follow the [near-term roadmap](roadmap.md#near-term-priorities-2026-12-12) for the PR/refactor/performance sequence.
 
 Assume autodeploy is common. A later Vortex start/profile selection can immediately mutate deployed game files; it is an explicit deployment-capable action, not a passive UI check. Ordinary capture/status edits never start Vortex. Only explicit `deploy`/`--deploy` may open it; do not change automation settings to simplify a test. Define and back up the expected game/staging effects before that future trial.
 

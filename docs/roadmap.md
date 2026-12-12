@@ -2,7 +2,7 @@
 
 Goal: evolve NCR from file-based snapshots into reproducible, portable Cyberpunk 2077 state management, without weakening existing restore safety.
 
-This planning backlog incorporates the maintainer's post-release draft and the source audit of NCR 1.0.0 on 2026-12-10. **Verified baseline** describes current code; **proposed** describes future work; **research** marks capabilities or formats not established here. Recording an item does not authorize implementation, live-system experiments, or GitHub issue creation. Delivery order is proposed, with no release dates or compatibility promises.
+This planning backlog incorporates the maintainer's post-release draft, the source audit of NCR 1.0.0 on 2026-12-10, and the 2026-12-12 continuation decisions. **Verified baseline** describes current code; **proposed** describes future work; **research** marks capabilities or formats not established here. Recording an item does not authorize implementation, live-system experiments, or GitHub issue creation. Delivery order is proposed, with no release dates or compatibility promises.
 
 Read current contracts in [architecture](architecture.md), [state schema](state-schema.md), [CLI](cli.md), [Vortex](vortex.md), [Steam](steam.md), [compatibility](compatibility.md), and [safety](safety.md). This roadmap owns future outcomes and decision gates, not copies of those contracts. Future CLI spellings are illustrative except the implemented capture, saved-state inspection and offline managed-apply commands explicitly identified below.
 
@@ -29,6 +29,29 @@ For an ordinary file-only live apply to the same recorded roots, reconciliation 
 | Another Vortex profile selected | File restoration still targets the entire selected staging tree and game tree. | The active profile is not switched. Other profiles sharing that library are not isolated by NCR; next start/deploy/purge behavior needs investigation. |
 
 Existing round-trip, independent-copy, historical-assembly, and recovery evidence is indexed in [testing.md](testing.md). The complete lifecycle matrix above still needs dedicated coverage, especially profile changes and later Vortex operations.
+
+## Near-term priorities: 2026-12-12
+
+The maintainer wants the existing profile-management/central-undo PR closed out, followed by separate structure and measured-performance PRs before the next release. The latest product requirement adds package reconstruction; it is not implemented by the current PR. Final PR scope and release version remain product decisions. Git completion follows the standing authorization and current task limits in [AGENTS.md](../AGENTS.md#autonomy-and-authorization). Merges into `main` always require the maintainer's explicit approval after validation of the exact PR head; routine commits, pushes and PR preparation do not require repeated approval. [Architecture's continuation checkpoint](architecture.md#continuation-checkpoint-2026-12-12) is the new-chat entry point; [testing](testing.md#git-and-remote-validation-checkpoint-2026-12-12) records the verified branch/CI state.
+
+| Work / status | Next bounded outcome |
+| --- | --- |
+| Current draft PR: implemented, green CI, not merged | Review the bounded contract and remaining manual evidence. Do not silently expand this already large change. Decide whether to merge it as an intermediate capability or keep it draft pending reconstruction; green CI alone does not satisfy the new product requirement. |
+| V1 package reconstruction: required, not implemented | An intact, fully captured state must not fail managed apply merely because a captured mod was subsequently removed/updated. Plan saved-file restoration plus required manager records/identity mapping, protect other profiles and qualify undo. See [reconstruction requirements](vortex-apply-plan.md#proposed-package-reconstruction-requirement-2026-12-12). Recommend a separate feature PR before release; its exact place relative to the refactor remains undecided. |
+| Performance baseline: proposed before structure changes | Measure save, dry-run/apply, complete original-inventory recording and undo separately: wall time, hashed/read/copied bytes, scan counts and native-helper work. Use representative unchanged, one-mod and larger-change synthetic workloads, documenting cache/device conditions. No current measurement establishes the bottleneck. |
+| Source structure/refactor PR: requested direction, not implemented | Group core code, Vortex code and tests coherently; choose final paths in a plan. Preserve `ncr`/`ncr-vortex`, source checkout and installed imports, package resources, schemas and behavior. Update tests/docs/build declarations together. Moving user-store data is a separate migration, not part of this source-only cleanup. |
+| Performance PR: proposed | Use the baseline to reduce redundant safe reads/hashes and repeated metadata/helper work. Existing copy helpers already hash during copying, and scans already deduplicate hardlink identities within one scan. Investigate reuse across unchanged phases and bounded concurrency without weakening stability/integrity boundaries. Consider native code only for a measured CPU bottleneck; no C rewrite or speed multiplier is approved. |
+| Release: pending | Complete the chosen scope and qualification, document automation's `--yes` requirement, select a version, and request release authorization. No new version, merge, tag or release has been authorized by this handover. |
+
+### Meaning of the remaining M1/S1/V1 work
+
+- **M1:** saved-state reports exist. A general read-only snapshot-versus-live mod/profile report remains future work; undo's internal file comparison is reusable evidence, not that reporting feature.
+- **S1:** the narrow metadata component exists. Component selection means an explicit policy such as settings-only restore while leaving game files intact, including dependency/root/recovery rules; it is not a generic implemented switch.
+- **V1:** strict profile creation/offline selection, standalone native deploy and central scoped undo exist. Missing/changed package reconstruction, complete snapshot rules/load-order capture/restoration and combined core deploy remain open. Research the actual Cyberpunk/Vortex ordering sources before promising full support. Version coexistence must protect other profiles.
+
+Keep later health, saves, fresh-mode and portability work below as a backlog, rather than bundling it into the current PR or the behavior-preserving refactor.
+
+Other storefronts and cross-platform support are distant research, not a current commitment; the supported target remains Windows Steam. The proposed fresh/vanilla mode's final command name and exclusions remain undecided.
 
 ## Proposed sequence and dependencies
 
@@ -61,6 +84,10 @@ The initial architecture/schema audit and agent infrastructure already exist. Ex
 | Recovery fault injection | Exercise additional preparation, journal, activation, and reversal boundaries; retain cross-store and legacy coverage. Define crash/durability limits before promising stronger transactions. |
 | External-format fixtures | Add sanitized/generated fixtures for supported cache layouts and downloader output changes. No real account caches or authentication transcripts in the repository. |
 | Release-guide maintenance | Decide whether the historical parent-repository bootstrap in [RELEASING.md](../RELEASING.md) should remain or be separated from current public releases. |
+| Storage and CLI clarity | Distinguish reused logical contents, copied originals and metadata overhead; Explorer sums hardlink paths and is not an allocation measurement. Improve human-readable `ncr-vortex` list output while preserving machine JSON. Review confusing apply/restore/undo labels without silently renaming persisted artifacts. |
+| Source versus store organization | Source layout belongs in the planned refactor. Grouping existing user states/restores/Vortex data under new directories would require a separately designed migration with legacy/pending-reference handling. No store migration or installed-plugin cleanup is authorized. |
+| Dependency transparency | Keep supported/tested Windows, Python, Vortex, Node and native-library versions visible; distinguish pins from broader guarantees. Existing private setup supports optional deploy-extension installation and capture already supports explicit profile selection. |
+| Disabled-mod leftovers: research | Logs/configuration/SQLite files remaining after undeployment do not prove scripts are deployed, or prove that leftovers cause a crash. Inspect native uninstall/ownership semantics before proposing any opt-in cleanup; do not delete user-generated files by inference. |
 
 Acceptance: each maintenance change has a bounded diff and the relevant checks from [testing.md](testing.md). Items without a completed status remain open; the two completed documentation follow-ups do not change application behavior.
 
@@ -129,6 +156,8 @@ Reports use PASS, WARNING, ERROR, and UNKNOWN, with scope, rule/source, freshnes
 
 Build further profile integration on the implemented Vortex 2.12 offline LevelDB adapter; archived startup/extension approaches are outside the active plan. The standalone CLI/native Autoloot transitions have basic live qualification. The [managed apply contract](vortex-apply-plan.md) now implements new state-named profiles, offline selection and compound recovery, with strict refusal of missing records or changed shared payloads. Combined native deployment remains proposed; first-start/profile visibility still needs qualification. Autodeploy is a normal operating assumption, so manager startup/profile selection can itself mutate deployed files. Establish supported versions, data ownership, recovery boundaries, and privacy before choosing an adapter.
 
+**Changed product requirement, 2026-12-12:** strict refusal was the initial implementation boundary, not the desired final behavior. Reconstruct missing/changed captured packages and their required Vortex records from a complete state, with protected version coexistence and recoverable writes. Current code still refuses these cases. Do not bypass preflight or assume the current narrow metadata projection contains every registration/rule field; the [proposed contract](vortex-apply-plan.md#proposed-package-reconstruction-requirement-2026-12-12) owns the investigation and acceptance requirements.
+
 Desired state includes active profile ID/name, per-profile mod versions/enabled status, conflict/deployment rules, load order, and relevant settings. The maintainer chose new-profile creation/activation for initial managed restore, using the state name and captured flags; updating existing profiles is outside that scope. Identity mappings on another PC require separate design.
 
 Implemented recovery slice: [centralized restore points and extended undo](vortex-apply-plan.md#centralized-restore-points-and-extended-undo). Group retained payloads under `--store/restore-ID`, recommend same-volume storage without requiring it, and reconstruct the complete pre-apply state using protected identical snapshot content plus additional originals. New schema 3 points implement confirmed recovery after later supported deployment/install/status changes. Older differential points retain old restrictions; live/cross-volume qualification remains separate.
@@ -168,7 +197,7 @@ Research Steam Cloud and cross-progression interactions before enabling restore 
 
 ## Turning this roadmap into bounded work
 
-Recommended next slice: qualify the implemented [offline managed apply](vortex-apply-plan.md) through isolated first-start/profile visibility, then design the full recovery scope needed for combined native deploy. Address B0's remaining safety work. The [M1 checkpoint](m1-mod-inventory-plan.md) records the existing capture/reporting baseline. Initial Vortex profile/API source research is recorded in that plan; live compatibility, recovery beyond the offline scope, save formats and broader component schemas remain outstanding.
+Follow the [near-term priorities](#near-term-priorities-2026-12-12) rather than treating combined native deployment as the immediate next feature. Qualify the implemented [offline managed apply](vortex-apply-plan.md), resolve the required reconstruction design, and establish performance evidence before optimizing. Address B0 safety gaps as concrete cases arise. The [M1 checkpoint](m1-mod-inventory-plan.md) records the existing capture/reporting baseline; saves, portability, complete rules and broader component schemas remain separate work.
 
 For each later issue, record: workstream ID, verified baseline and source, requested outcome, exclusions, dependencies, open research decisions, data-loss/privacy risks, acceptance criteria, synthetic regression cases, affected docs, and validation environment. Split research/design from implementation where feasibility is unknown. Create GitHub issues only when requested; this update creates none.
 

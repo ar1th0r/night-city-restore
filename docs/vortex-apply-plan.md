@@ -1,6 +1,8 @@
 # Managed apply: state-named Vortex profiles
 
-Status: **offline implementation**, 2026-12-11. `--apply STATE --sync-vortex` creates and selects a new profile while Vortex stays closed. Combined deployment remains **proposed**. The first release intentionally refuses missing instances or changed shared payloads. Runtime behavior lives in [ncr.py](../ncr.py), [managed.py](../ncr-vortex/managed.py) and [offline.cjs](../ncr-vortex/resources/offline.cjs); New applies use [central restore points](restore.md); persisted fields belong in [state schema](state-schema.md#central-recovery-journal-schema-3).
+Status: **offline implementation**, 2026-12-11. `--apply STATE --sync-vortex` creates and selects a new profile while Vortex stays closed. Combined deployment remains **proposed**. The current implementation intentionally refuses missing instances or changed shared payloads. Runtime behavior lives in [ncr.py](../ncr.py), [managed.py](../ncr-vortex/managed.py) and [offline.cjs](../ncr-vortex/resources/offline.cjs); new applies use [central restore points](restore.md); persisted fields belong in [state schema](state-schema.md#central-recovery-journal-schema-3).
+
+**Requirement update, 2026-12-12:** that refusal remains implemented, but the maintainer no longer accepts it as the final product boundary. [Package reconstruction](#proposed-package-reconstruction-requirement-2026-12-12) is required future work. This document distinguishes the existing strict implementation from that unimplemented requirement; it does not authorize bypassing current checks.
 
 ## Implemented CLI and scope
 
@@ -65,6 +67,19 @@ Manifest classification was verified against installed 2.12 `activationStore.man
 ## Centralized restore points and extended undo
 
 Implemented following the maintainer's 2026-12-11 decision: all new live points group durable journal/inventory/retained originals under `--store/restore-ID`, with protected content reuse rather than a mandatory extra physical full copy. Same-volume placement is recommended; the cross-volume copy strategy is covered synthetically. Small target-local coordination pointers and temporary incoming activation files remain. The [restore contract](restore.md) owns exact layout, retained undo attempts and limitations. Real cross-volume hardware and the new recovery flow after actual Vortex interaction remain separate qualification; isolated tests do not establish unconditional recovery after lost backup media.
+
+## Proposed package reconstruction requirement: 2026-12-12
+
+An intact, fully captured state should remain applicable after its captured mods have been uninstalled, updated or locally edited. Existing snapshot package bytes must be usable without requiring the same package to remain registered/unchanged in live Vortex. This requirement supersedes the earlier agreement to stop at strict refusal as product scope; the current adapter still implements that refusal.
+
+Required design work before implementation:
+
+- Audit captured component fields against Vortex 2.12 registration, installer/type data, rule/reference and deployment needs. Distinguish sufficient saved evidence from uncaptured fields. Old readable states cannot acquire missing historical metadata by inference; specify their supported reconstruction path or a precise limitation before promising it.
+- Reconstruct saved package files and required manager records together. Define exact instance-ID reuse versus fresh-ID mapping and update profile flags and relevant references consistently. If a current version is shared by other profiles, prefer a qualified side-by-side representation over silently replacing that shared instance. Coexistence feasibility remains unverified.
+- Plan game/staging/profile/native metadata as one recoverable NCR operation, including capacity, no-op/reuse, ambiguity, interrupted registration and legacy recovery. Central undo supplies a useful base, not proof that new registration effects are already covered. Preserve other profiles/games/accounts and never claim an offline status write performs deployment.
+- Keep process/path/integrity/originals checks. The requirement concerns missing or changed **live mod packages**, not corrupt/incomplete source snapshots or an unwritable destination. Missing captured bytes or metadata must be identified honestly, not replaced with guessed/downloaded content without an explicit policy.
+
+Proposed acceptance: generated native databases and synthetic trees cover removed and updated packages, same-ID/different-byte conflicts, disabled packages, multiple profiles sharing a version, reference mapping, raw absent flags, dry-run/no mutation, failure/retry/undo and legacy states. Verify independent saved contents, restored hashes/hardlink identities and unaffected existing profiles. Any native startup/deployment qualification is a separate authorized trial. No reconstruction code, new schema or CLI option is introduced by this requirement update.
 
 ## Proposed later: combined native deploy
 

@@ -5,8 +5,8 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from night_city_restore.core.files import absolute, disjoint
-from night_city_restore.core.mods import validate_capture
+from ncr.core.files import absolute, disjoint
+from ncr.core.mods import validate_capture
 
 
 def source_roots(provider, view):

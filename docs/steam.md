@@ -1,6 +1,6 @@
 # Steam integration
 
-This is a source-verified account of NCR's local metadata and downloader integration. It is not a promise that Steam will retain branches, serve historical content, or accept a modified install record indefinitely. Sources: [plans.py](../src/night_city_restore/steam/plans.py), [depots.py](../src/night_city_restore/steam/depots.py), [login.py](../src/night_city_restore/steam/login.py), and `installed_plan`/`plan_steam_sync` in [cli.py](../src/night_city_restore/cli.py).
+This is a source-verified account of NCR's local metadata and downloader integration. It is not a promise that Steam will retain branches, serve historical content, or accept a modified install record indefinitely. Sources: [plans.py](../src/ncr/steam/plans.py), [depots.py](../src/ncr/steam/depots.py), [login.py](../src/ncr/steam/login.py), and `installed_plan`/`plan_steam_sync` in [cli.py](../src/ncr/cli.py).
 
 ## Discovery and version plans
 

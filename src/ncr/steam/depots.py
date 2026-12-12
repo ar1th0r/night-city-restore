@@ -7,8 +7,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from night_city_restore.core.files import absolute, capacity, digest, disjoint, exists, inspect, path_key, relative
-from night_city_restore.steam.plans import EXE, depot_files
+from ncr.core.files import absolute, capacity, digest, disjoint, exists, inspect, path_key, relative
+from ncr.steam.plans import EXE, depot_files
 
 GENERATED_CACHE = {"r6/cache/final.redscripts.modded", "r6/cache/final.redscripts.ts"}
 

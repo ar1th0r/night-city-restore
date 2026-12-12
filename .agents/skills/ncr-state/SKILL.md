@@ -5,7 +5,7 @@ description: "Change or diagnose Night City Restore snapshot schema, apply marke
 
 # NCR state and recovery workflow
 
-Read [state schema](../../../docs/state-schema.md) and [safety](../../../docs/safety.md), then inspect the relevant writers/readers in `src/night_city_restore/cli.py`, `core/snapshot.py`, `core/restore.py` and legacy `core/recovery.py`. For central points read [restore](../../../docs/restore.md). Do not infer the on-disk contract from a writer alone.
+Read [state schema](../../../docs/state-schema.md) and [safety](../../../docs/safety.md), then inspect the relevant writers/readers in `src/ncr/cli.py`, `core/snapshot.py`, `core/restore.py` and legacy `core/recovery.py`. For central points read [restore](../../../docs/restore.md). Do not infer the on-disk contract from a writer alone.
 
 1. Identify the affected artifact: snapshot, apply marker, journal, workspace pointer, or lock. Trace how it is produced, validated, consumed, and recovered. Separate structural validation from full payload hashing.
 2. Preserve schema 1 and legacy marker/journal/lock handling unless the request explicitly authorizes migration. For an authorized format change, define how old readers/writers and interrupted operations behave before implementing it. Never rewrite a user's actual store to construct fixtures.

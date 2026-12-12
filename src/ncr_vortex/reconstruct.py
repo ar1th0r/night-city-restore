@@ -5,9 +5,9 @@ import hashlib
 import json
 from pathlib import Path
 
-from night_city_restore.core.files import absolute, path_key, read_json, relative
-from night_city_restore.core.mods import encoded
-from night_city_restore.core.snapshot import verify_file
+from ncr.core.files import absolute, path_key, read_json, relative
+from ncr.core.mods import encoded
+from ncr.core.snapshot import verify_file
 
 
 def inside(key, prefix):

@@ -10,9 +10,9 @@ Use synthetic temporary trees and fake Steam/Vortex metadata. Never point experi
 
 | Invariant | Implementation / limitation |
 | --- | --- |
-| Safe paths | `relative`, `absolute`, `inspect`, `tree`, and `disjoint` in [files.py](../src/night_city_restore/core/files.py) reject traversal/aliases, reserved names, reparse points, case collisions, and overlapping selected roots. Validation cannot eliminate all races with unrelated software. |
+| Safe paths | `relative`, `absolute`, `inspect`, `tree`, and `disjoint` in [files.py](../src/ncr/core/files.py) reject traversal/aliases, reserved names, reparse points, case collisions, and overlapping selected roots. Validation cannot eliminate all races with unrelated software. |
 | Exclusive NCR operations | Store and target `.ncr.lock` files use exclusive creation with PID text. Prior `.ncrb.lock` names are recognized. Locks are cooperative files, not OS-wide exclusion against Steam/Vortex. They are not automatically reclaimed after a crash. |
-| Closed clients | `guard_processes` in [processes.py](../src/night_city_restore/core/processes.py), re-exported by [cli.py](../src/night_city_restore/cli.py), blocks Cyberpunk, REDlauncher, REDprelauncher, REDmod, Steam and Vortex. The standalone offline CLI uses the Vortex subset. Checks repeat at boundaries, not continuously. |
+| Closed clients | `guard_processes` in [processes.py](../src/ncr/core/processes.py), re-exported by [cli.py](../src/ncr/cli.py), blocks Cyberpunk, REDlauncher, REDprelauncher, REDmod, Steam and Vortex. The standalone offline CLI uses the Vortex subset. Checks repeat at boundaries, not continuously. |
 | Stable backup sources | Checked copies compare size/mtime/inode/device fingerprints, hash copied content, flush copied files, and recheck inventories, settings, appmanifest bytes, and link-pair records before publishing. This is not a filesystem-wide atomic snapshot. |
 | Snapshot integrity | Structural validation precedes use; restored payloads are hashed before activation. SHA-256 covers saved files; SHA-1 additionally checks applicable Steam data. Metadata and hashes are not signed. Use trusted snapshots. |
 | Snapshot isolation | Game/staging hardlinks become separate copied payloads. Moves from private downloads reject multiply linked files, preventing admission of a cache file still shared with a live tree. |

@@ -4,7 +4,7 @@ Standalone CLI for the offline Vortex 2.12 database adapter and explicit native 
 
 ## Run
 
-From a checkout, use `.\ncr-vortex.cmd`, or `python -B ncr-vortex`. After [private setup](setup.md), use `ncr-vortex` from a new PowerShell. Internally the installed Python package is `ncr_vortex`, since Python import identifiers cannot contain hyphens.
+From a checkout, use `.\ncr-vortex.cmd`, or `python -B -m ncr-vortex`. After [private setup](setup.md), use `ncr-vortex` from a new PowerShell. Internally the installed Python package is `ncr_vortex`, since Python import identifiers cannot contain hyphens.
 
 Vortex must be fully closed for database operations; explicit deployment uses a running host. Python 3.11–3.15, Windows x64, Vortex 2.12.0 and the prepared Node/classic-level runtime are required. Help/version do not open a database or require that runtime. `deploy`/`deploy-status`/`install-extension` do not require external Node/classic-level. All successful data output is JSON; diagnostics and backup IDs go to stderr. Profile/mod arguments are exact IDs from the list output, not display names. Quote IDs containing spaces.
 

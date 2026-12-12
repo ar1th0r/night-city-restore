@@ -11,10 +11,10 @@ from contextlib import ExitStack
 from pathlib import Path
 from uuid import uuid4
 
-from night_city_restore.core.files import absolute, disjoint, lock, read_json, regular_file
-from night_city_restore.core.processes import BLOCKING, guard_processes
-from night_city_restore.core.recovery import check_pending_target
-from night_city_restore.steam.plans import product_version
+from ncr.core.files import absolute, disjoint, lock, read_json, regular_file
+from ncr.core.processes import BLOCKING, guard_processes
+from ncr.core.recovery import check_pending_target
+from ncr.steam.plans import product_version
 from .database import private, publish as atomic_publish
 
 EXTENSION = Path(__file__).parent / "extension"

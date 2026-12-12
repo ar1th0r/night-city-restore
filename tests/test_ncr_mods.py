@@ -14,11 +14,11 @@ from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from night_city_restore import cli as ncr
-from night_city_restore.core import mods
+from ncr import cli as ncr
+from ncr.core import mods
 import ncr_vortex
 from tests import test_ncr as fixtures
-from night_city_restore.core.snapshot import load_state
+from ncr.core.snapshot import load_state
 
 
 def observation(game, staging):
@@ -281,7 +281,7 @@ class SnapshotModsTests(unittest.TestCase):
     def test_report_hashes_metadata_once_but_does_not_hash_game_payloads(self):
         self.run_capture()
         snapshot = self.snapshot()
-        from night_city_restore.core import snapshot as snapshots
+        from ncr.core import snapshot as snapshots
         original_digest = snapshots.digest
         def metadata_only(path):
             self.assertEqual(path, snapshot / "mods.json")
@@ -317,7 +317,7 @@ class MetadataValidationTests(unittest.TestCase):
         result = subprocess.run([sys.executable, "-B", "-c",
                                  "from ncr_vortex import capture_profile; "
                                  "assert callable(capture_profile)"],
-                                cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
+                                cwd=Path(__file__).resolve().parents[1] / "src", capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_untrusted_fields_types_paths_and_limits(self):

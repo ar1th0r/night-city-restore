@@ -13,7 +13,7 @@ Read current contracts in [architecture](architecture.md), [state schema](state-
 | Snapshot state | Ordinary schema 1 plus opt-in schema 2 profile component; both remain readable. | Complete semantic inventory, dependency graph, saves and health report remain open. See [state schema](state-schema.md). |
 | Restore | Live apply records a complete scoped before-inventory and central original contents, reusing identical saved bytes. New schema 3 undo reconciles that scope after later file/mod/deployment edits with confirmation and current-data preservation. Standalone output copies only the game tree. | No general component-selection policy or portable live restore. Managed apply creates/selects a new profile with legacy matching or format 3 reconstruction; combined deploy remains future work. Existing journals retain older limits. See the [restore contract](restore.md). |
 | Vortex | Deployment manifests identify actual hardlinks; opt-in capture reads selected-profile flags and registry records from a closed 2.12.0 database copy. | Capture never starts Vortex. Backed-up offline status edits and managed file/profile apply with format 3 reconstruction exist; one [live reconstruction/deploy/undo trial](../TESTS.md#format-3-reconstruction-live-checkpoint-2026-12-12) passed, including final UI checks. Broader startup/purge compatibility, combined deploy, complete load order and cross-version guarantees remain open. |
-| Historical builds | Exact Steam content can be assembled with the current mod overlay, current staging library, and current settings. | No earlier mod-version selection or automatic compatibility resolution. See `historical_files` in [depots.py](../src/night_city_restore/steam/depots.py). |
+| Historical builds | Exact Steam content can be assembled with the current mod overlay, current staging library, and current settings. | No earlier mod-version selection or automatic compatibility resolution. See `historical_files` in [depots.py](../src/ncr/steam/depots.py). |
 | Integrity and diagnostics | `--verify` hashes recorded snapshot payloads; optional Steam sync checks depot content. | Integrity is not functional health, compatibility, successful loading, or entitlement validation for a different PC. |
 | Portability and saves | Snapshots can be copied as directories and verified elsewhere; live apply requires recorded paths. | Standalone output is not complete migration. Saves and Cloud synchronization are outside current scope. |
 
@@ -59,7 +59,7 @@ Other storefronts and cross-platform support are distant research, not a current
 
 **Requested outcome:** keep the `ncr` and `ncr-vortex` commands, group application code by ownership, put active tests under one folder, and organize NCR-owned user data into `states/`, `restore/`, `vortex/` and `tools/`. The maintainer delegates routine architecture choices. This section is a recommendation for the next implementation assignment, not an implemented layout or authorization to mutate a real store now.
 
-**Source-only follow-up:** PR A is implemented on `codex/source-test-layout`, with the [validation record](testing.md#source-refactor-validation-2026-12-12) owning baseline and test/package evidence. The layout below remains the original proposal. The maintainer subsequently authorized removing compatibility for old internal Python imports: tests/scripts now import implementation modules directly, and the root keeps documented launchers and their shared bootstrap. This replaces the original internal-import compatibility requirement below; public commands and documented source launchers remain supported. The standalone Vortex command reference now lives in [vortex-cli.md](vortex-cli.md). PR B (store paths/migration), cleanup and optimization remain unimplemented and outside this refactor.
+**Source-only follow-up:** PR A is implemented on `codex/source-test-layout`, with the [validation record](testing.md#source-refactor-validation-2026-12-12) owning baseline and test/package evidence. The layout below remains the original proposal. The maintainer subsequently authorized removing compatibility for old internal Python imports: tests/scripts now import implementation modules directly, and the root now keeps only `ncr.py` and `ncr-vortex.py` as Python launchers. A subsequent maintainer instruction renamed the core package to `src/ncr/`, retired both root Vortex folders and extra setup Python files, and kept `setup.cmd` as the convenient source installer. This supersedes the older package-name/source-launcher recommendations below. This replaces the original internal-import compatibility requirement below; public commands and documented source launchers remain supported. The standalone Vortex command reference now lives in [vortex-cli.md](vortex-cli.md). PR B (store paths/migration), cleanup and optimization remain unimplemented and outside this refactor.
 
 #### Recommended sequence
 
@@ -74,7 +74,7 @@ This isolates import/packaging failures from recovery-path failures. No C rewrit
 
 ```text
 src/
-  night_city_restore/
+  ncr/
     cli.py, version.py
     core/                 # snapshots, metadata, files, recovery, process guards
     steam/                # installed plans, depot assembly, login/download flow
@@ -92,14 +92,14 @@ docs/
 archive/                  # retired research stays archived, not active tests
 ```
 
-Use the [PyPA src-layout guidance](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/) to keep source and installed-package checks distinct. The internal `night_city_restore` name avoids a `src/ncr` package competing with the existing root `ncr.py` launcher. Keep the existing `ncr_vortex` import package rather than introducing a third adapter alias. Root source launchers may remain tiny compatibility adapters; implementation belongs under `src/`. The existing `ncr-setup`/`setup.cmd` setup workflow is not silently removed merely because the ordinary user commands are `ncr` and `ncr-vortex`.
+Use the [PyPA src-layout guidance](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/) to keep source and installed-package checks distinct. The maintainer chose `src/ncr/` after the original proposal: the root `ncr.py` now bootstraps that source package, while the wheel ships only the actual `ncr` package and its `__main__`. Keep the existing `ncr_vortex` import package rather than introducing a third adapter alias; `ncr-vortex.py` supplies the public hyphenated module entry point. Implementation belongs under `src/`. Full setup remains conveniently available through `setup.cmd` and the installed `ncr-setup` command.
 
 | Current owner | Proposed implementation owner |
 | --- | --- |
-| `ncr.py` | `night_city_restore.cli`; separate orchestration from domain logic only where necessary for the move |
-| `ncr_files`, `ncr_snapshot`, `ncr_mods`, `ncr_restore`, `ncr_recovery`, `ncr_processes` | Corresponding `night_city_restore.core` modules; persisted mod metadata stays with snapshot contracts, native Vortex storage with the adapter |
-| `ncr_steam`, `ncr_depots`, `ncr_depot_login` | `night_city_restore.steam` modules |
-| `ncr_install`, `ncr_setup`, `ncr_version` | `night_city_restore.setup` / `night_city_restore.version`, with the required old entry/import adapters |
+| `ncr.py` | `ncr.cli`; separate orchestration from domain logic only where necessary for the move |
+| `ncr_files`, `ncr_snapshot`, `ncr_mods`, `ncr_restore`, `ncr_recovery`, `ncr_processes` | Corresponding `ncr.core` modules; persisted mod metadata stays with snapshot contracts, native Vortex storage with the adapter |
+| `ncr_steam`, `ncr_depots`, `ncr_depot_login` | `ncr.steam` modules |
+| `ncr_install`, `ncr_setup`, `ncr_version` | `ncr.setup` / `ncr.version`, with the required old entry/import adapters |
 | `ncr-vortex/` production package | `src/ncr_vortex/`, including its packaged resources/extension |
 | Root `test_ncr*.py`, extension `test-core.cjs` | `tests/`, with cross-test imports and subprocess paths updated explicitly |
 

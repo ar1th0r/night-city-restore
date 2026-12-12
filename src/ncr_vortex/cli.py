@@ -5,8 +5,8 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from night_city_restore.core.files import absolute, read_json
-from night_city_restore.version import __version__
+from ncr.core.files import absolute, read_json
+from ncr.version import __version__
 
 
 def main(argv=None):

@@ -10,10 +10,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from night_city_restore.core.files import (absolute, capacity, copy_checked, digest, disjoint, discard_tree, exists,
+from ncr.core.files import (absolute, capacity, copy_checked, digest, disjoint, discard_tree, exists,
                        fingerprint, inspect, lock, path_key, read_json, relative, tree)
-from night_city_restore.core.recovery import RESTORE_ID, check_pending_restore, check_pending_target, journal_write
-from night_city_restore.core.snapshot import MARKER, LEGACY_MARKER, validate_record, verify_file
+from ncr.core.recovery import RESTORE_ID, check_pending_restore, check_pending_target, journal_write
+from ncr.core.snapshot import MARKER, LEGACY_MARKER, validate_record, verify_file
 
 SCHEMA = 3
 ORDER = ("staging", "profiles", "settings", "steam", "game")
@@ -507,7 +507,7 @@ def newest(journal, record, roots):
 
 def apply(args, game, snapshot, state, indexed, deltas, managed, marker, guard):
     import time
-    from night_city_restore.core.files import identifier
+    from ncr.core.files import identifier
     run = identifier("restore").removeprefix("state-")
     directory = absolute(args.store / run)
     journal = directory / f"{run}.json"

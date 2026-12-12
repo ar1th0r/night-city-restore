@@ -14,25 +14,25 @@ from pathlib import Path
 def check(wheel, sdist):
     resources = {"resources/offline.cjs", "resources/package.json", "resources/package-lock.json",
                  "resources/node-runtime.json", "extension/index.js", "extension/core.js", "extension/info.json"}
-    modules = {"night_city_restore/cli.py", "night_city_restore/version.py",
-               "night_city_restore/core/restore.py", "night_city_restore/setup/install.py",
-               "night_city_restore/steam/plans.py", "ncr_vortex/reconstruct.py"}
+    modules = {"ncr/cli.py", "ncr/__main__.py", "ncr/version.py",
+               "ncr/core/restore.py", "ncr/setup/install.py",
+               "ncr/steam/plans.py", "ncr_vortex/reconstruct.py"}
     with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
         assert modules | {f"ncr_vortex/{name}" for name in resources} <= names
-        launchers = {"_ncr_source.py", "ncr.py", "ncr_install.py", "ncr_setup.py"}
-        assert {name for name in names if "/" not in name} == launchers
+        assert {name for name in names if "/" not in name} == {"ncr-vortex.py"}
         assert not any(name.startswith(("tests/", "archive/", "docs/", "ncr_bridge")) or
                        name.endswith(("test-core.cjs", "README.md")) for name in names)
         payloads = {name: archive.read(f"ncr_vortex/{name}") for name in resources}
     with tarfile.open(sdist) as archive:
         members = {member.name.split("/", 1)[1]: member for member in archive.getmembers() if "/" in member.name}
-        assert {name for name in members if "/" not in name and name.endswith(".py")} == launchers
+        assert {name for name in members if "/" not in name and name.endswith(".py")} == {"ncr.py", "ncr-vortex.py"}
         expected = {"tests/__init__.py", "tests/test_ncr.py", "tests/test_layout.py", "tests/baseline.py",
-                    "tests/vortex/test-core.cjs", "ncr-vortex/__main__.py", "ncr_vortex/__init__.py",
+                    "tests/vortex/test-core.cjs", "src/ncr/setup/__main__.py",
                     "ncr.cmd", "ncr-vortex.cmd", "setup.cmd", "AGENTS.md", "docs/architecture.md",
                     ".github/scripts/check_package.py", "archive/vortex-bridge-2026-12-11.zip"}
         assert expected | {f"src/{name}" for name in modules} <= members.keys()
+        assert not any(name.startswith(("ncr-vortex/", "ncr_vortex/")) for name in members)
         for name, payload in payloads.items():
             assert archive.extractfile(members[f"src/ncr_vortex/{name}"]).read() == payload
     with tempfile.TemporaryDirectory(prefix="ncr-package-check-") as temporary:
@@ -46,29 +46,28 @@ def check(wheel, sdist):
 import importlib, importlib.metadata
 from pathlib import Path
 import ncr_vortex
-from night_city_restore import cli
-from night_city_restore.setup import install
-from night_city_restore.version import __version__
-for name in ('night_city_restore.core.files', 'night_city_restore.core.snapshot',
-             'night_city_restore.core.mods', 'night_city_restore.core.restore',
-             'night_city_restore.core.recovery', 'night_city_restore.core.processes',
-             'night_city_restore.steam.plans', 'night_city_restore.steam.depots',
-             'night_city_restore.steam.login', 'night_city_restore.setup.path'):
+from ncr import cli
+from ncr.setup import install
+from ncr.version import __version__
+for name in ('ncr.core.files', 'ncr.core.snapshot',
+             'ncr.core.mods', 'ncr.core.restore',
+             'ncr.core.recovery', 'ncr.core.processes',
+             'ncr.steam.plans', 'ncr.steam.depots',
+             'ncr.steam.login', 'ncr.setup.path'):
     importlib.import_module(name)
-from ncr import main
-assert main is cli.main
+assert callable(cli.main)
 assert install.RESOURCES.is_dir()
 assert Path(ncr_vortex.__file__).parent.joinpath('resources/offline.cjs').is_file()
 entries = {entry.name: entry.value for entry in importlib.metadata.distribution('night-city-restore').entry_points}
-assert entries == {'ncr': 'night_city_restore.cli:main', 'ncr-vortex': 'ncr_vortex.cli:main',
-                   'ncr-setup': 'night_city_restore.setup.install:main'}
+assert entries == {'ncr': 'ncr.cli:main', 'ncr-vortex': 'ncr_vortex.cli:main',
+                   'ncr-setup': 'ncr.setup.install:main'}
 print(__version__)
 """
         version = subprocess.check_output([str(python), "-I", "-B", "-c", script], cwd=root, text=True).strip()
-        for module in ("ncr", "ncr_vortex", "ncr_install", "ncr_setup"):
+        for module in ("ncr", "ncr-vortex", "ncr.setup"):
             subprocess.run([str(python), "-I", "-B", "-m", module, "--help"], cwd=root,
                            stdout=subprocess.DEVNULL, check=True)
-        for module, name in (("ncr", "ncr"), ("ncr_vortex", "ncr-vortex")):
+        for module, name in (("ncr", "ncr"), ("ncr-vortex", "ncr-vortex")):
             output = subprocess.check_output([str(python), "-I", "-B", "-m", module, "--version"], cwd=root, text=True)
             assert output.strip() == f"{name} {version}", output
             launcher = environment / (f"Scripts/{name}.exe" if os.name == "nt" else f"bin/{name}")

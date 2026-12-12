@@ -12,22 +12,22 @@ from contextlib import ExitStack
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from night_city_restore.steam.login import DepotLogin
-from night_city_restore.steam.depots import DepotSources, historical_files
-from night_city_restore.core.files import (
+from ncr.steam.login import DepotLogin
+from ncr.steam.depots import DepotSources, historical_files
+from ncr.core.files import (
     BackupProgress, absolute, capacity, copy_checked, digest, discard_tree, disjoint, exists,
     fingerprint, identifier, inspect, lock, option_path, path_key, read_json, regular_file, relative, tree, write_json,
 )
-from night_city_restore.core.recovery import (
+from ncr.core.recovery import (
     FILE_GROUPS, RESTORE_ID, RestoreDelta, check_pending_restore, check_pending_target,
     journal_write, reverse_changes, saved_paths, restore_journal,
 )
-from night_city_restore.core.snapshot import LEGACY_MARKER, MARKER, load_state, read_snapshot, snapshot_marker, verify, verify_file
-from night_city_restore.core.mods import COMPONENT, component, encoded, print_snapshot_report, snapshot_report
+from ncr.core.snapshot import LEGACY_MARKER, MARKER, load_state, read_snapshot, snapshot_marker, verify, verify_file
+from ncr.core.mods import COMPONENT, component, encoded, print_snapshot_report, snapshot_report
 from ncr_vortex import capture_profile, check_capture
-from night_city_restore.core.processes import BLOCKING, guard_processes
-from night_city_restore.version import __version__
-from night_city_restore.steam.plans import (
+from ncr.core.processes import BLOCKING, guard_processes
+from ncr.version import __version__
+from ncr.steam.plans import (
     APP, EXE, MAIN, VersionPlan, app_metadata, depot_files, game_paths, installed, installed_branch, product_version,
     public_branches, resolve_branch, steam_install_record, steam_root,
 )
@@ -386,7 +386,7 @@ def undo_restore(args, game):
     path = restore_journal(args.store, run)
     record = read_json(path)
     if record.get("schema") == 3:
-        from night_city_restore.core.restore import undo
+        from ncr.core.restore import undo
         undo(args, game, path, record, guard_processes)
         return
     if args.dry_run:
@@ -524,7 +524,7 @@ def apply_live(args, game, snapshot, state, indexed, metadata=None):
         if args.dry_run:
             return
 
-        from night_city_restore.core.restore import apply as apply_central
+        from ncr.core.restore import apply as apply_central
         marker = snapshot_marker(state, indexed["game"])
         apply_central(args, game, snapshot, state, indexed, deltas, managed, marker, guard_processes)
 

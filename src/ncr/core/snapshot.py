@@ -6,8 +6,8 @@ import stat
 from dataclasses import asdict
 from pathlib import Path
 
-from night_city_restore.core.files import absolute, digest, exists, inspect, path_key, read_json, regular_file, relative, tree
-from night_city_restore.steam.plans import APP, EXE, VersionPlan
+from ncr.core.files import absolute, digest, exists, inspect, path_key, read_json, regular_file, relative, tree
+from ncr.steam.plans import APP, EXE, VersionPlan
 
 STATE_ID = re.compile(r"state-[a-zA-Z0-9._-]+(?<![.])")
 MARKER = ".ncr-applied.json"
@@ -30,7 +30,7 @@ def read_snapshot(store, name):
         raise ValueError(f"Invalid or incompatible snapshot: {path}")
     metadata = None
     if state["schema"] == 2:
-        from night_city_restore.core.mods import load_component
+        from ncr.core.mods import load_component
         metadata = load_component(path, state)
     elif "components" in state or exists(path / "mods.json"):
         raise ValueError("Profile metadata requires snapshot schema 2.")

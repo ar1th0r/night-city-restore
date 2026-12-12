@@ -12,8 +12,8 @@ from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from night_city_restore import cli as ncr
-from night_city_restore.core import mods
+from ncr import cli as ncr
+from ncr.core import mods
 import ncr_vortex
 from ncr_vortex import database as db
 from tests import test_ncr as fixtures

@@ -6,7 +6,7 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
-from night_city_restore.core.files import absolute, relative
+from ncr.core.files import absolute, relative
 
 APP = "1091500"
 MAIN = "1091501"

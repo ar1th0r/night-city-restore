@@ -1,10 +1,6 @@
-"""Add the Night City Restore launcher folder to the Windows user PATH."""
+"""Windows user PATH helpers for private setup."""
 
-import argparse
 import ntpath
-import os
-import sys
-from pathlib import Path
 
 
 def add_user_path(folder):
@@ -52,27 +48,3 @@ def notify_windows():
                      wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t)]
     send.restype = wintypes.LPARAM
     send(0xFFFF, 0x001A, 0, "Environment", 0x0002, 1000, None)
-
-
-def main():
-    argparse.ArgumentParser(description=__doc__).parse_args()
-    try:
-        if os.name != "nt":
-            raise ValueError("PATH setup requires Windows.")
-        folder = Path(__file__).resolve().parents[3]
-        if not (folder / "ncr.cmd").is_file():
-            raise ValueError(f"ncr.cmd is missing from {folder}")
-        if add_user_path(folder):
-            notify_windows()
-            print(f"Added to your Windows user PATH: {folder}")
-        else:
-            print(f"Already in your Windows user PATH: {folder}")
-        print("Open a new PowerShell window and run ncr --help.")
-        return 0
-    except (OSError, ValueError) as error:
-        print(f"ncr_setup.py: {error}", file=sys.stderr)
-        return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())

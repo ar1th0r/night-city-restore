@@ -13,7 +13,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from night_city_restore.setup import install as installer
+from ncr.setup import install as installer
 from ncr_vortex import runtime
 
 
@@ -114,7 +114,7 @@ class PrivateSetupTests(unittest.TestCase):
         self.assertTrue((release / "complete.json").is_file())
         launcher = (self.target / "bin/ncr-vortex.cmd").read_text()
         self.assertIn("%~dp0..\\versions\\", launcher)
-        self.assertIn("-m ncr_vortex", launcher)
+        self.assertIn("-m ncr-vortex", launcher)
         self.assertNotIn(str(self.root), launcher)
         with patch.object(runtime, "install_root", return_value=self.target), patch.dict(os.environ, {"NCR_VORTEX_RUNTIME": ""}):
             self.assertEqual(runtime.default_runtime(), release / "runtime")

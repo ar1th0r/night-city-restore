@@ -6,7 +6,7 @@ import re
 from bisect import bisect_left
 from datetime import datetime
 
-from night_city_restore.core.files import read_json, regular_file, relative
+from ncr.core.files import read_json, regular_file, relative
 
 MAX_METADATA = 1024 * 1024
 COMPONENT = "mods.json"
@@ -225,7 +225,7 @@ def component(capture, state):
 
 def load_component(path, state):
     """Required metadata is always hashed, including before file-only apply."""
-    from night_city_restore.core.snapshot import validate_record, verify_file
+    from ncr.core.snapshot import validate_record, verify_file
 
     exact(state.get("components"), ("mods",))
     record = state["components"]["mods"]
@@ -248,7 +248,7 @@ def load_component(path, state):
 
 def snapshot_report(store, name):
     """Describe saved intent and file evidence without consulting a live installation."""
-    from night_city_restore.core.snapshot import read_snapshot
+    from ncr.core.snapshot import read_snapshot
 
     _, state, indexed, metadata = read_snapshot(store, name)
     report = {

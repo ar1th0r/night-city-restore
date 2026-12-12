@@ -1,3 +1,8 @@
 """Offline Vortex integration and development CLI."""
 
-from ._api import capture_profile, check_capture, main
+from .capture import capture_profile, check_capture
+
+
+def main(argv=None):
+    from .cli import main as run
+    return run(argv)

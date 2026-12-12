@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from uuid import uuid4
 
-from night_city_restore.core.files import absolute, exists, inspect, path_key, read_json, relative
+from ncr.core.files import absolute, exists, inspect, path_key, read_json, relative
 
 RESTORE_ID = re.compile(r"restore-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}")
 FILE_GROUPS = {"settings", "steam"}

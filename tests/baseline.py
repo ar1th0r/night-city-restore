@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tests import test_ncr as fixtures
-from night_city_restore import cli
-from night_city_restore.core import files, restore, snapshot
+from ncr import cli
+from ncr.core import files, restore, snapshot
 
 
 def workload(changed):

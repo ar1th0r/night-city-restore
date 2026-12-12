@@ -1,6 +1,6 @@
 # Vortex integration boundary
 
-NCR captures game/staging file evidence and optionally persistent profile metadata. The offline provider never starts Vortex or calls its CLI. Source: [cli.py](../src/night_city_restore/cli.py), [capture.py](../src/ncr_vortex/capture.py) and [database.py](../src/ncr_vortex/database.py). On-disk contracts belong in [state-schema.md](state-schema.md).
+NCR captures game/staging file evidence and optionally persistent profile metadata. The offline provider never starts Vortex or calls its CLI. Source: [cli.py](../src/ncr/cli.py), [capture.py](../src/ncr_vortex/capture.py) and [database.py](../src/ncr_vortex/database.py). On-disk contracts belong in [state-schema.md](state-schema.md).
 
 ## Profile metadata capture
 

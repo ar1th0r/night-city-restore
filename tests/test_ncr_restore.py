@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from night_city_restore import cli as ncr
-from night_city_restore.core import restore as central
+from ncr import cli as ncr
+from ncr.core import restore as central
 from ncr_vortex import database as db
 from tests import test_ncr as fixtures
 from tests import test_ncr_vortex_db as native
@@ -281,7 +281,7 @@ const {ClassicLevel}=req('classic-level');const db=new ClassicLevel(process.argv
         from types import SimpleNamespace
         import hashlib
         import json
-        from night_city_restore.core import recovery
+        from ncr.core import recovery
         from ncr_vortex.managed import Managed
         name = self.captured()
         snapshot, state, indexed, metadata = ncr.read_snapshot(self.store, name)

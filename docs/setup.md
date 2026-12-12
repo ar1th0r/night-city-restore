@@ -37,7 +37,7 @@ Wrappers select the validated private Python environment and runtime. Source che
 .\setup.cmd --package 'D:\Downloads\night_city_restore-VERSION-py3-none-any.whl'
 ```
 
-After a direct wheel install, the packaged installer also works as `ncr-setup --package PATH_TO_WHEEL` or `python -B -m ncr_install --package PATH_TO_WHEEL`. It requires an explicitly selected downloaded package when no source tree is present. `python ncr_setup.py` is the older PATH-only helper, not the complete installer.
+From the checkout, `setup.cmd` starts the installer under `src/ncr/setup/`, or use `python -B src/ncr/setup --help` directly. After a wheel install, use `ncr-setup --package PATH_TO_WHEEL` or `python -B -m ncr.setup --package PATH_TO_WHEEL`. An installed copy requires an explicitly selected downloaded package when no source tree is present. The old root `ncr_install.py` and PATH-only `ncr_setup.py` entry points are retired; full setup owns launcher/PATH preparation.
 
 Re-running setup creates a new release. Failed downloads, integrity checks, dependency setup or probes leave the prior complete release/pointer and launchers intact; incomplete releases are not published and remain available for diagnosis. Later launcher/PATH publication is not one OS-wide atomic transaction. No automatic old-release deletion or source-tree cleanup is performed. A stale `.setup.lock` requires confirming that its owning process has exited before recovery. Never delete the managed tools root as a way to repair a missing snapshot/recovery journal.
 

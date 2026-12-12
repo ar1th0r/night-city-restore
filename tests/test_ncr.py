@@ -14,14 +14,14 @@ from itertools import count
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from night_city_restore import cli as cb
-from night_city_restore.core import files
-from night_city_restore.core import recovery
-from night_city_restore.core import restore
-from night_city_restore.version import __version__
-from night_city_restore.steam import login as depot_login
-from night_city_restore.setup.path import add_user_path
-from night_city_restore.steam.plans import APP, EXE, Depot, acf_get, installed, parse_acf, relative
+from ncr import cli as cb
+from ncr.core import files
+from ncr.core import recovery
+from ncr.core import restore
+from ncr.version import __version__
+from ncr.steam import login as depot_login
+from ncr.setup.path import add_user_path
+from ncr.steam.plans import APP, EXE, Depot, acf_get, installed, parse_acf, relative
 
 
 class DepotLoginTests(unittest.TestCase):
@@ -277,7 +277,7 @@ class NightCityRestoreTests(unittest.TestCase):
         # Exercise the entry point without depending on which Windows apps are open.
         source = str(Path(__file__).resolve().parents[1] / "src")
         command = (f"import sys; sys.path.insert(0, {source!r}); "
-                   "from unittest.mock import patch; from night_city_restore import cli as ncr; "
+                   "from unittest.mock import patch; from ncr import cli as ncr; "
                    "patch.object(ncr, 'guard_processes').start(); raise SystemExit(ncr.main())")
         result = subprocess.run(
             [sys.executable, "-B", "-c", command, "--steam", str(self.steam),

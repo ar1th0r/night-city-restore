@@ -16,8 +16,8 @@ import zipfile
 from pathlib import Path
 from uuid import uuid4
 
-from night_city_restore.core.files import absolute, discard_tree, lock, read_json, relative, regular_file
-from night_city_restore.setup.path import add_user_path, notify_windows
+from ncr.core.files import absolute, discard_tree, lock, read_json, relative, regular_file
+from ncr.setup.path import add_user_path, notify_windows
 from ncr_vortex import runtime
 
 RESOURCES = Path(runtime.__file__).parent / "resources"
@@ -157,11 +157,11 @@ def install(package, root, *, register_path=True):
         venv.EnvBuilder(with_pip=True, symlinks=False).create(release / "venv")
         python = release / "venv/Scripts/python.exe"
         run([python, "-B", "-m", "pip", "install", "--disable-pip-version-check", "--no-input", package], environment=environment)
-        for module, option in (("ncr", "--version"), ("ncr_vortex", "--help")):
+        for module, option in (("ncr", "--version"), ("ncr-vortex", "--help")):
             run([python, "-B", "-m", module, option], environment=environment, capture=True, timeout=30, cwd=release)
         atomic_json(release / "complete.json", {"schema": 1, "nodeVersion": manifest["version"], "nodeSha256": manifest["sha256"]})
         bin_path = root / "bin"; bin_path.mkdir(exist_ok=True)
-        for name, module in (("ncr", "ncr"), ("ncr-vortex", "ncr_vortex")):
+        for name, module in (("ncr", "ncr"), ("ncr-vortex", "ncr-vortex")):
             temporary = bin_path / (name + "." + identifier + ".tmp")
             relative_release = '%~dp0..\\versions\\' + identifier
             temporary.write_text('@echo off\nsetlocal DisableDelayedExpansion\nif not defined NCR_VORTEX_RUNTIME set "NCR_VORTEX_RUNTIME=' + relative_release
@@ -195,7 +195,7 @@ def main(argv=None):
             raise ValueError("Pass --package with the downloaded NCR wheel/sdist, or run setup.cmd from the source archive.")
         release = install(args.package, args.target, register_path=not args.no_path)
         if args.vortex_extension:
-            run([release / "venv/Scripts/python.exe", "-I", "-B", "-m", "ncr_vortex", "install-extension"], cwd=release)
+            run([release / "venv/Scripts/python.exe", "-I", "-B", "-m", "ncr-vortex", "install-extension"], cwd=release)
         return 0
     except KeyboardInterrupt:
         print("NCR setup cancelled; incomplete releases remain unpublished.", file=sys.stderr); return 130

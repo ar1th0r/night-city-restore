@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-from night_city_restore.version import __version__
+from ncr.version import __version__
 
 
 def main() -> None:

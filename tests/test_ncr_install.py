@@ -13,7 +13,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-import ncr_install as installer
+from night_city_restore.setup import install as installer
 from ncr_vortex import runtime
 
 

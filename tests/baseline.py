@@ -9,15 +9,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-try:
-    from tests import test_ncr as fixtures
-except ImportError:
-    # Allow replaying this harness against the original flat-layout revision.
-    import test_ncr as fixtures
-import ncr
-import ncr_files
-import ncr_restore
-import ncr_snapshot
+from tests import test_ncr as fixtures
+from night_city_restore import cli
+from night_city_restore.core import files, restore, snapshot
 
 
 def workload(changed):
@@ -46,7 +40,7 @@ def workload(changed):
                 return call
 
             with ExitStack() as stack:
-                for module in (ncr, ncr_files, ncr_restore, ncr_snapshot):
+                for module in (cli, files, restore, snapshot):
                     for name in ("digest", "copy_checked", "tree", "scan"):
                         if hasattr(module, name):
                             stack.enter_context(patch.object(module, name, counted(name, getattr(module, name))))
@@ -57,7 +51,7 @@ def workload(changed):
         def command(*args):
             output = io.StringIO()
             with redirect_stdout(output), redirect_stderr(output):
-                result = ncr.main([*options, *args])
+                result = cli.main([*options, *args])
             if result:
                 raise RuntimeError(output.getvalue())
 
@@ -67,8 +61,8 @@ def workload(changed):
             fixture.write(fixture.game / f"synthetic/{index:02}.bin", b"x" * 262144)
         measure("preview", lambda: command("--apply", state, "--dry-run"))
         # Original recording is timed inside apply, with no second execution.
-        original_scan = ncr_restore.scan
-        original_check = ncr_restore.check_stable
+        original_scan = restore.scan
+        original_check = restore.check_stable
         recording_start = None
         recorded = False
         def scan(*args, **kwargs):
@@ -83,10 +77,10 @@ def workload(changed):
                 rows.append({"phase": "original-recording", "seconds": round(time.perf_counter() - recording_start, 4)})
                 recorded = True
             return result
-        with patch.object(ncr_restore, "scan", scan), patch.object(ncr_restore, "check_stable", check):
+        with patch.object(restore, "scan", scan), patch.object(restore, "check_stable", check):
             measure("apply", lambda: command("--apply", state))
-        restore = next(fixture.store.glob("restore-*"))
-        measure("undo", lambda: command("--undo", restore.name, "--yes"))
+        point = next(fixture.store.glob("restore-*"))
+        measure("undo", lambda: command("--undo", point.name, "--yes"))
         return {"changed_files": changed, "payload_bytes": 8388608, "phases": rows}
     finally:
         fixture.doCleanups()

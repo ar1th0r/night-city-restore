@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import ncr
-import ncr_restore as central
+from night_city_restore import cli as ncr
+from night_city_restore.core import restore as central
 from ncr_vortex import database as db
 from tests import test_ncr as fixtures
 from tests import test_ncr_vortex_db as native
@@ -281,7 +281,7 @@ const {ClassicLevel}=req('classic-level');const db=new ClassicLevel(process.argv
         from types import SimpleNamespace
         import hashlib
         import json
-        import ncr_recovery
+        from night_city_restore.core import recovery
         from ncr_vortex.managed import Managed
         name = self.captured()
         snapshot, state, indexed, metadata = ncr.read_snapshot(self.store, name)
@@ -292,9 +292,9 @@ const {ClassicLevel}=req('classic-level');const db=new ClassicLevel(process.argv
                                vortex_backups=self.provider.backups, staging=self.stage, settings=self.settings)
         marker = ncr.snapshot_marker(state, indexed["game"], restore=run)
         contents = (json.dumps(marker, indent=2) + "\n").encode()
-        game = ncr_recovery.RestoreDelta("game", self.game)
+        game = recovery.RestoreDelta("game", self.game)
         game.generated[Path(ncr.MARKER)] = contents
-        stage = ncr_recovery.RestoreDelta("staging", self.stage)
+        stage = recovery.RestoreDelta("staging", self.stage)
         for delta in (stage, game):
             delta.workspace(run).mkdir()
         self.write(game.saved(run, "prepared", Path(ncr.MARKER)), contents)
@@ -306,16 +306,16 @@ const {ClassicLevel}=req('classic-level');const db=new ClassicLevel(process.argv
             value["folders"] = state["folders"]["game"]
             record = {"schema": 2, "id": run, "state": name, "status": "installing",
                       "groups": {d.name: {"root": str(d.root), **d.journal_paths()} for d in (stage, game)}, "vortex": value}
-            ncr_recovery.journal_write(path, record)
+            recovery.journal_write(path, record)
             for delta in (stage, game):
-                ncr_recovery.journal_write(delta.workspace(run) / "journal.json", {"journal": str(path)})
+                recovery.journal_write(delta.workspace(run) / "journal.json", {"journal": str(path)})
             managed.publish_pending(path)
-            ncr_recovery.apply_changes(run, [(d, ncr_recovery.saved_paths(d.name, d.journal_paths())) for d in (stage, game)])
+            recovery.apply_changes(run, [(d, recovery.saved_paths(d.name, d.journal_paths())) for d in (stage, game)])
             managed.edit()
             managed.clear_pending()
             record["status"] = "applied"
             record["vortex"]["phase"] = "selected"
-            ncr_recovery.journal_write(path, record)
+            recovery.journal_write(path, record)
         before = self.provider.read()
         self.assertIn("legacy undo was not executed", self.command("--undo", run, "--dry-run", expected=1))
         self.assertEqual(self.provider.read(), before)

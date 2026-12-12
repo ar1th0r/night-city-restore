@@ -14,11 +14,11 @@ from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import ncr
-import ncr_mods
+from night_city_restore import cli as ncr
+from night_city_restore.core import mods
 import ncr_vortex
 from tests import test_ncr as fixtures
-from ncr_snapshot import load_state
+from night_city_restore.core.snapshot import load_state
 
 
 def observation(game, staging):
@@ -55,10 +55,10 @@ class MetadataTests(unittest.TestCase):
         snapshot = self.snapshot()
         _, state, _ = load_state(self.store, snapshot.name)
         self.assertEqual(state["schema"], 2)
-        metadata = ncr_mods.load_component(snapshot, state)
+        metadata = mods.load_component(snapshot, state)
         self.assertEqual([row["enabled"] for row in metadata["mods"]], [True, False, None])
         self.assertEqual(metadata["profile"]["id"], "stable")
-        self.assertEqual(metadata["fileBinding"], ncr_mods.binding(state))
+        self.assertEqual(metadata["fileBinding"], mods.binding(state))
         self.cli("--verify", snapshot.name)
         self.mod.write_bytes(b"changed live mod")
         self.cli("--apply", snapshot.name)
@@ -91,7 +91,7 @@ class MetadataTests(unittest.TestCase):
                 elif fault in ("version", "binding"):
                     document = json.loads(metadata)
                     document["formatVersion" if fault == "version" else "fileBinding"] = 2 if fault == "version" else "0" * 64
-                    data = ncr_mods.encoded(document)
+                    data = mods.encoded(document)
                     (snapshot / "mods.json").write_bytes(data)
                     changed["components"]["mods"].update(size=len(data), sha256=hashlib.sha256(data).hexdigest())
                 elif fault == "path":
@@ -160,7 +160,7 @@ class SnapshotModsTests(unittest.TestCase):
         return output.getvalue(), error.getvalue()
 
     def replace_component(self, snapshot, value):
-        data = ncr_mods.encoded(value)
+        data = mods.encoded(value)
         (snapshot / "mods.json").write_bytes(data)
         state = ncr.read_json(snapshot / "state.json")
         state["components"]["mods"].update(formatVersion=value["formatVersion"], size=len(data),
@@ -281,14 +281,14 @@ class SnapshotModsTests(unittest.TestCase):
     def test_report_hashes_metadata_once_but_does_not_hash_game_payloads(self):
         self.run_capture()
         snapshot = self.snapshot()
-        import ncr_snapshot
-        original_digest = ncr_snapshot.digest
+        from night_city_restore.core import snapshot as snapshots
+        original_digest = snapshots.digest
         def metadata_only(path):
             self.assertEqual(path, snapshot / "mods.json")
             return original_digest(path)
         exe = snapshot / "game" / ncr.EXE
         exe.write_bytes(b"x" * exe.stat().st_size)
-        with patch.object(ncr_snapshot, "digest", side_effect=metadata_only) as hashed:
+        with patch.object(snapshots, "digest", side_effect=metadata_only) as hashed:
             output, _ = self.inspect(snapshot.name, "--json")
         self.assertEqual(json.loads(output)["coverage"], "captured-profile")
         self.assertEqual(hashed.call_count, 1)
@@ -313,16 +313,16 @@ class SnapshotModsTests(unittest.TestCase):
 
 class MetadataValidationTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows package runtime required")
-    def test_vortex_package_loader_works_without_cli_imports(self):
+    def test_vortex_package_import_works_without_cli_imports(self):
         result = subprocess.run([sys.executable, "-B", "-c",
-                                 "from ncr_vortex_loader import capture_profile; "
+                                 "from ncr_vortex import capture_profile; "
                                  "assert callable(capture_profile)"],
                                 cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_untrusted_fields_types_paths_and_limits(self):
         state = {"files": {}, "folders": {}, "links": {}, "settings": None}
-        good = ncr_mods.component(observation(Path("game"), Path("staging")), state)
+        good = mods.component(observation(Path("game"), Path("staging")), state)
         changes = [lambda v: v.update(formatVersion=True), lambda v: v.update(secret="private"),
                    lambda v: v["mods"][0].update(enabled="false"),
                    lambda v: v["mods"][2].update(enabled=False),
@@ -337,8 +337,8 @@ class MetadataValidationTests(unittest.TestCase):
             value = copy.deepcopy(good)
             change(value)
             with self.assertRaises(ValueError):
-                ncr_mods.validate(value)
-        self.assertEqual(ncr_mods.validate(good), good)
+                mods.validate(value)
+        self.assertEqual(mods.validate(good), good)
 
     def test_invalid_cli_combinations_fail_before_provider_or_discovery(self):
         for argv in (["--apply", "state-example", "--sync-vortex", "--vortex-profile", "id"], ["--plan", "--sync-vortex"],

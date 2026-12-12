@@ -1,11 +1,8 @@
-"""Compatibility adapter for night_city_restore.setup.path."""
+"""Run the documented source-checkout PATH helper."""
 
-import sys
 from _ncr_source import load
 
-_module = load("night_city_restore.setup.path")
+main = load("night_city_restore.setup.path").main
 
 if __name__ == "__main__":
-    raise SystemExit(_module.main())
-
-sys.modules[__name__] = _module
+    raise SystemExit(main())

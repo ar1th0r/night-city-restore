@@ -20,11 +20,14 @@ def check(wheel, sdist):
     with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
         assert modules | {f"ncr_vortex/{name}" for name in resources} <= names
+        launchers = {"_ncr_source.py", "ncr.py", "ncr_install.py", "ncr_setup.py"}
+        assert {name for name in names if "/" not in name} == launchers
         assert not any(name.startswith(("tests/", "archive/", "docs/", "ncr_bridge")) or
                        name.endswith(("test-core.cjs", "README.md")) for name in names)
         payloads = {name: archive.read(f"ncr_vortex/{name}") for name in resources}
     with tarfile.open(sdist) as archive:
         members = {member.name.split("/", 1)[1]: member for member in archive.getmembers() if "/" in member.name}
+        assert {name for name in members if "/" not in name and name.endswith(".py")} == launchers
         expected = {"tests/__init__.py", "tests/test_ncr.py", "tests/test_layout.py", "tests/baseline.py",
                     "tests/vortex/test-core.cjs", "ncr-vortex/__main__.py", "ncr_vortex/__init__.py",
                     "ncr.cmd", "ncr-vortex.cmd", "setup.cmd", "AGENTS.md", "docs/architecture.md",
@@ -40,22 +43,25 @@ def check(wheel, sdist):
         subprocess.run([str(python), "-I", "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)],
                        cwd=root, check=True)
         script = """
-import importlib, importlib.metadata, json
+import importlib, importlib.metadata
 from pathlib import Path
 import ncr_vortex
 from night_city_restore import cli
 from night_city_restore.setup import install
 from night_city_restore.version import __version__
-for name in ('ncr', 'ncr_files', 'ncr_snapshot', 'ncr_mods', 'ncr_restore', 'ncr_recovery',
-             'ncr_processes', 'ncr_steam', 'ncr_depots', 'ncr_depot_login', 'ncr_setup',
-             'ncr_install', 'ncr_version', 'ncr_vortex_loader'):
+for name in ('night_city_restore.core.files', 'night_city_restore.core.snapshot',
+             'night_city_restore.core.mods', 'night_city_restore.core.restore',
+             'night_city_restore.core.recovery', 'night_city_restore.core.processes',
+             'night_city_restore.steam.plans', 'night_city_restore.steam.depots',
+             'night_city_restore.steam.login', 'night_city_restore.setup.path'):
     importlib.import_module(name)
-import ncr
-assert ncr is cli
+from ncr import main
+assert main is cli.main
 assert install.RESOURCES.is_dir()
 assert Path(ncr_vortex.__file__).parent.joinpath('resources/offline.cjs').is_file()
 entries = {entry.name: entry.value for entry in importlib.metadata.distribution('night-city-restore').entry_points}
-assert entries == {'ncr': 'ncr:main', 'ncr-vortex': 'ncr_vortex.cli:main', 'ncr-setup': 'ncr_install:main'}
+assert entries == {'ncr': 'night_city_restore.cli:main', 'ncr-vortex': 'ncr_vortex.cli:main',
+                   'ncr-setup': 'night_city_restore.setup.install:main'}
 print(__version__)
 """
         version = subprocess.check_output([str(python), "-I", "-B", "-c", script], cwd=root, text=True).strip()
@@ -67,6 +73,8 @@ print(__version__)
             assert output.strip() == f"{name} {version}", output
             launcher = environment / (f"Scripts/{name}.exe" if os.name == "nt" else f"bin/{name}")
             subprocess.run([str(launcher), "--help"], cwd=root, stdout=subprocess.DEVNULL, check=True)
+        setup = environment / ("Scripts/ncr-setup.exe" if os.name == "nt" else "bin/ncr-setup")
+        subprocess.run([str(setup), "--help"], cwd=root, stdout=subprocess.DEVNULL, check=True)
         # A schema 1 inspection dispatch needs no Steam discovery or live paths.
         snapshot = root / "states/state-synthetic"
         executable = snapshot / "game/bin/x64/Cyberpunk2077.exe"

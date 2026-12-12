@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Organize implementation under `src/night_city_restore` and `src/ncr_vortex`, with active tests under `tests`; preserve commands, source launchers and legacy imports. Validate wheel/sdist resources and installed entry points outside the checkout. User-store paths and persisted formats are unchanged.
+- Organize implementation under `src/night_city_restore` and `src/ncr_vortex`, with active tests under `tests`; preserve commands and documented source launchers. Tests/scripts use the new module paths directly; obsolete internal import adapters are removed. Validate wheel/sdist resources and installed entry points outside the checkout. User-store paths and persisted formats are unchanged.
 
 - Capture format 3 installed-package registration and reconstruct fully captured missing/updated/edited mod packages during managed apply, preserving current versions alongside mapped saved instances. Central undo restores the exact supported pre-apply package presence/absence. Earlier metadata formats remain readable with strict matching; collections and native lifecycle qualification remain outside this feature.
 

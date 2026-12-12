@@ -12,8 +12,8 @@ from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-import ncr
-import ncr_mods
+from night_city_restore import cli as ncr
+from night_city_restore.core import mods
 import ncr_vortex
 from ncr_vortex import database as db
 from tests import test_ncr as fixtures
@@ -113,10 +113,10 @@ class OfflineTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "changed"):
                     ncr_vortex.check_capture(captured)
             state = {"files": {}, "folders": {}, "links": {}, "settings": None}
-            component = ncr_mods.component(captured, state)
+            component = mods.component(captured, state)
             self.assertEqual(component["formatVersion"], 3)
             self.assertEqual(component["handoff"]["method"], "closed-db-copy-v1")
-            self.assertNotIn(b"SYNTHETIC-SECRET", ncr_mods.encoded(component))
+            self.assertNotIn(b"SYNTHETIC-SECRET", mods.encoded(component))
             self.assertEqual(next(row for row in component["mods"] if row["id"] == "alpha.dot")["name"], "Fallback Alpha")
         with db.lease(self.provider.database): pass
 
@@ -131,7 +131,7 @@ class OfflineTests(unittest.TestCase):
         state = ncr.read_json(snapshot / "state.json")
         self.assertEqual(state["schema"], 2)
         self.assertEqual(state["components"]["mods"]["formatVersion"], 3)
-        report = ncr_mods.snapshot_report(self.store, snapshot.name)
+        report = mods.snapshot_report(self.store, snapshot.name)
         self.assertEqual(report["metadataFormat"], 3)
         self.assertTrue(all("registration" not in row for row in report["mods"]))
         self.cli("--verify", snapshot.name)

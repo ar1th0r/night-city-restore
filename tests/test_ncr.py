@@ -14,14 +14,14 @@ from itertools import count
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import ncr as cb
-import ncr_files
-import ncr_recovery
-import ncr_restore
-from ncr_version import __version__
-import ncr_depot_login as depot_login
-from ncr_setup import add_user_path
-from ncr_steam import APP, EXE, Depot, acf_get, installed, parse_acf, relative
+from night_city_restore import cli as cb
+from night_city_restore.core import files
+from night_city_restore.core import recovery
+from night_city_restore.core import restore
+from night_city_restore.version import __version__
+from night_city_restore.steam import login as depot_login
+from night_city_restore.setup.path import add_user_path
+from night_city_restore.steam.plans import APP, EXE, Depot, acf_get, installed, parse_acf, relative
 
 
 class DepotLoginTests(unittest.TestCase):
@@ -275,7 +275,9 @@ class NightCityRestoreTests(unittest.TestCase):
 
     def cli(self, *args, expected=0):
         # Exercise the entry point without depending on which Windows apps are open.
-        command = ("from unittest.mock import patch; import ncr; "
+        source = str(Path(__file__).resolve().parents[1] / "src")
+        command = (f"import sys; sys.path.insert(0, {source!r}); "
+                   "from unittest.mock import patch; from night_city_restore import cli as ncr; "
                    "patch.object(ncr, 'guard_processes').start(); raise SystemExit(ncr.main())")
         result = subprocess.run(
             [sys.executable, "-B", "-c", command, "--steam", str(self.steam),
@@ -382,7 +384,7 @@ class NightCityRestoreTests(unittest.TestCase):
                                settings=self.settings, store=self.store, manifests=None,
                                content=None, downloader=None, keep_file=[], version=None, depots=None)
         acf = self.game.parent.parent / "appmanifest_1091500.acf"
-        with patch.object(ncr_files.shutil, "disk_usage", return_value=usage):
+        with patch.object(files.shutil, "disk_usage", return_value=usage):
             with self.assertRaisesRegex(ValueError, "Not enough free space"):
                 cb.save(args, self.game, acf)
         self.assertFalse(list(self.store.iterdir()))
@@ -391,7 +393,7 @@ class NightCityRestoreTests(unittest.TestCase):
         state = self.snapshot()
         self.license.unlink()
         args.apply, args.output_game, args.dry_run, args.sync_steam = state.name, None, False, False
-        with (patch.object(ncr_files.shutil, "disk_usage", return_value=usage),
+        with (patch.object(files.shutil, "disk_usage", return_value=usage),
               redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "Not enough free space")):
             cb.apply(args, self.game)
         self.assertFalse(self.license.exists())
@@ -452,8 +454,8 @@ class NightCityRestoreTests(unittest.TestCase):
         self.mod.write_bytes(b"live mod")
         run = "restore-20261211T000000Z-12345678"
         journal = self.store / f"{run}.json"
-        stage = ncr_recovery.RestoreDelta("staging", self.stage, legacy=True)
-        game = ncr_recovery.RestoreDelta("game", self.game, legacy=True)
+        stage = recovery.RestoreDelta("staging", self.stage, legacy=True)
+        game = recovery.RestoreDelta("game", self.game, legacy=True)
         stage_rel = self.staged_mod.relative_to(self.stage)
         game_rel = self.mod.relative_to(self.game)
         stage.files[stage_rel] = (state / "staging" / stage_rel, {})
@@ -469,8 +471,8 @@ class NightCityRestoreTests(unittest.TestCase):
         os.link(stage.saved(run, "prepared", stage_rel), link)
         # Only the ownership field is read by this legacy undo fixture.
         self.write(game.saved(run, "prepared", Path(cb.LEGACY_MARKER)), __import__("json").dumps({"restore": run}).encode())
-        plan = [(d, ncr_recovery.saved_paths(d.name, d.journal_paths())) for d in (stage, game)]
-        ncr_recovery.apply_changes(run, plan)
+        plan = [(d, recovery.saved_paths(d.name, d.journal_paths())) for d in (stage, game)]
+        recovery.apply_changes(run, plan)
         cb.write_json(journal, {"id": run, "status": "applied", "groups": {
             d.name: {"root": str(d.root), **d.journal_paths()} for d in (stage, game)}})
         self.cli("--undo", run)
@@ -542,7 +544,7 @@ class NightCityRestoreTests(unittest.TestCase):
         self.write(source, bytes(size))
         terminal = io.StringIO()
         with (redirect_stdout(terminal), patch.object(terminal, "isatty", return_value=True),
-              patch.object(ncr_files, "monotonic", side_effect=count())):
+              patch.object(files, "monotonic", side_effect=count())):
             with cb.BackupProgress("game", 1, size) as progress:
                 cb.copy_checked(source, self.root / "copy.bin", size, on_bytes=progress.add_bytes)
                 progress.finish_file()
@@ -757,7 +759,7 @@ class NightCityRestoreTests(unittest.TestCase):
         args = SimpleNamespace(apply=state.name, output_game=None, dry_run=False, sync_steam=False, store=self.store,
                                staging=self.stage, settings=self.settings)
 
-        activate = ncr_restore.activate
+        activate = restore.activate
         calls = 0
         def partial_restore(journal, desired, get_source, guard):
             nonlocal calls
@@ -767,7 +769,7 @@ class NightCityRestoreTests(unittest.TestCase):
                 raise OSError("interrupted during restore")
             raise OSError("auto-recovery interrupted")
 
-        with (patch.object(ncr_restore, "activate", partial_restore),
+        with (patch.object(restore, "activate", partial_restore),
               redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "auto-recovery interrupted")):
             cb.apply(args, self.game)
         journal = next(self.store.glob("restore-*/restore-*.json"))

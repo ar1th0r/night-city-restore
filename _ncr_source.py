@@ -1,4 +1,4 @@
-"""Bounded checkout bootstrap for the legacy module adapters."""
+"""Bounded checkout bootstrap for documented source launchers."""
 
 import importlib
 import sys

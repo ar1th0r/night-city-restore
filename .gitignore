@@ -9,16 +9,7 @@
 !/pyproject.toml
 !/ncr.cmd
 !/ncr.py
-!/ncr_depots.py
-!/ncr_files.py
-!/ncr_recovery.py
 !/ncr_setup.py
-!/ncr_snapshot.py
-!/ncr_mods.py
-!/ncr_processes.py
-!/ncr_version.py
-!/ncr_depot_login.py
-!/ncr_steam.py
 !/.github/
 !/.github/scripts/
 !/.github/scripts/release_notes.py
@@ -50,7 +41,6 @@
 !/.agents/skills/ncr-vortex/SKILL.md
 !/.agents/skills/ncr-review/
 !/.agents/skills/ncr-review/SKILL.md
-!/ncr_vortex_loader.py
 !/ncr_install.py
 !/setup.cmd
 !/ncr-vortex.cmd
@@ -60,7 +50,6 @@
 !/docs/setup.md
 !/docs/vortex-deploy.md
 !/docs/vortex-apply-plan.md
-!/ncr_restore.py
 !/docs/restore.md
 !/ncr-vortex/
 !/ncr-vortex/__main__.py

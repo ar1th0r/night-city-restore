@@ -21,12 +21,12 @@ classifiers = [
 ]
 
 [project.scripts]
-ncr = "ncr:main"
+ncr = "night_city_restore.cli:main"
 ncr-vortex = "ncr_vortex.cli:main"
-ncr-setup = "ncr_install:main"
+ncr-setup = "night_city_restore.setup.install:main"
 
 [tool.setuptools]
-py-modules = ["_ncr_source", "ncr", "ncr_depots", "ncr_files", "ncr_recovery", "ncr_restore", "ncr_snapshot", "ncr_version", "ncr_depot_login", "ncr_steam", "ncr_mods", "ncr_processes", "ncr_vortex_loader", "ncr_install", "ncr_setup"]
+py-modules = ["_ncr_source", "ncr", "ncr_install", "ncr_setup"]
 packages = ["night_city_restore", "night_city_restore.core", "night_city_restore.steam", "night_city_restore.setup", "ncr_vortex"]
 package-dir = {night_city_restore = "src/night_city_restore", ncr_vortex = "src/ncr_vortex"}
 include-package-data = false

@@ -11,7 +11,6 @@ from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import ncr_vortex_loader
 from ncr_vortex import cli, deploy as native
 
 NODE = shutil.which("node.exe") or shutil.which("node")

@@ -10,10 +10,10 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-import ncr
-import ncr_mods
-import ncr_restore as central
-from ncr_files import digest
+from night_city_restore import cli as ncr
+from night_city_restore.core import mods
+from night_city_restore.core import restore as central
+from night_city_restore.core.files import digest
 from ncr_vortex import database as db
 from ncr_vortex.managed import Managed, profile_name_matches
 from tests import test_ncr as fixtures
@@ -249,7 +249,7 @@ class ManagedApplyTests(unittest.TestCase):
         self.assertEqual(self.provider.read(), self.before)
 
     def replace_metadata(self, state, metadata):
-        payload = ncr_mods.encoded(metadata)
+        payload = mods.encoded(metadata)
         (self.snap / "mods.json").write_bytes(payload)
         state["components"]["mods"].update(formatVersion=metadata["formatVersion"], size=len(payload),
                                             sha256=digest(self.snap / "mods.json"))
@@ -347,7 +347,7 @@ class ManagedApplyTests(unittest.TestCase):
         self.write(self.snap / "game/manual/staging-control.bin", b"linked content")
         state["files"]["game"]["manual/staging-control.bin"] = state["files"]["staging"]["vortex.deployment.msgpack"]
         state["links"]["manual/staging-control.bin"] = "vortex.deployment.msgpack"
-        metadata["fileBinding"] = ncr_mods.binding(state)
+        metadata["fileBinding"] = mods.binding(state)
         self.replace_metadata(state, metadata)
         self.write(self.stage / "vortex.deployment.msgpack", b"different content")
         self.assertIn("checksum or size mismatch", self.command("--apply", name, "--sync-vortex", expected=1))

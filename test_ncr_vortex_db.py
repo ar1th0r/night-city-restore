@@ -95,8 +95,10 @@ class OfflineTests(unittest.TestCase):
         self.assertFalse(rows["orphan"]["managerRecord"])
         self.assertNotIn("SYNTHETIC-SECRET", json.dumps(view))
 
-    def test_capture_schema2_component_format2_and_source_lock_lifetime(self):
+    def test_capture_schema2_component_format3_and_source_lock_lifetime(self):
         self.prepare()
+        self.seed([("persistent###mods###cyberpunk2077###alpha.dot###attributes###name", None),
+                   ("persistent###mods###cyberpunk2077###alpha.dot###attributes###modName", "Fallback Alpha")])
         with ExitStack() as resources:
             captured = ncr_vortex.capture_profile(self.fake_exe, None, self.game, self.stage, self.store,
                                                  resources=resources, data=self.provider.data, runtime=RUNTIME, node=Path(NODE))
@@ -112,8 +114,10 @@ class OfflineTests(unittest.TestCase):
                     ncr_vortex.check_capture(captured)
             state = {"files": {}, "folders": {}, "links": {}, "settings": None}
             component = ncr_mods.component(captured, state)
-            self.assertEqual(component["formatVersion"], 2)
+            self.assertEqual(component["formatVersion"], 3)
             self.assertEqual(component["handoff"]["method"], "closed-db-copy-v1")
+            self.assertNotIn(b"SYNTHETIC-SECRET", ncr_mods.encoded(component))
+            self.assertEqual(next(row for row in component["mods"] if row["id"] == "alpha.dot")["name"], "Fallback Alpha")
         with db.lease(self.provider.database): pass
 
     def test_full_snapshot_offline_capture_and_verify(self):
@@ -126,7 +130,10 @@ class OfflineTests(unittest.TestCase):
         snapshot = self.snapshot()
         state = ncr.read_json(snapshot / "state.json")
         self.assertEqual(state["schema"], 2)
-        self.assertEqual(state["components"]["mods"]["formatVersion"], 2)
+        self.assertEqual(state["components"]["mods"]["formatVersion"], 3)
+        report = ncr_mods.snapshot_report(self.store, snapshot.name)
+        self.assertEqual(report["metadataFormat"], 3)
+        self.assertTrue(all("registration" not in row for row in report["mods"]))
         self.cli("--verify", snapshot.name)
         self.cli("--apply", snapshot.name, "--dry-run")
 

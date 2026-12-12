@@ -3,6 +3,8 @@
 import copy
 import io
 import os
+import shutil
+import subprocess
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -40,14 +42,25 @@ class ManagedApplyTests(unittest.TestCase):
             self.assertEqual(ncr.main([*options, *map(str, args)]), expected, output.getvalue())
         return output.getvalue()
 
-    def captured(self, blobs=False, *, staging_files=None):
+    def captured(self, blobs=False, *, staging_files=None, legacy=True, prepare_hook=None):
         self.prepare(blobs)
+        if prepare_hook:
+            prepare_hook(self)
         self.write(self.stage / "beta/disabled.txt", b"disabled package")
         (self.stage / "absent/empty").mkdir(parents=True)
         for path, contents in (staging_files or {}).items():
             self.write(self.stage / path, contents)
         self.command("--safe", "--sync-vortex", capture=True)
         self.snap = self.snapshot()
+        if legacy:
+            # Keep the existing strict-preflight suite as format 2 compatibility coverage.
+            state = ncr.read_json(self.snap / "state.json")
+            metadata = ncr.read_json(self.snap / "mods.json")
+            metadata["formatVersion"] = 2
+            metadata["source"]["exporterVersion"] = "0.4.0-offline"
+            for row in metadata["mods"]:
+                row.pop("registration", None)
+            ManagedApplyTests.replace_metadata(self, state, metadata)
         self.before = self.provider.read()
         self.stage_bytes = {p.relative_to(self.stage).as_posix(): digest(p)
                             for p in self.stage.rglob("*") if p.is_file()}
@@ -565,6 +578,285 @@ class ManagedApplyTests(unittest.TestCase):
         self.assertIn("roots differ", self.command("--apply", name, "--sync-vortex", expected=1))
         with patch.object(ncr, "guard_processes", side_effect=ValueError("synthetic Vortex is running")):
             self.assertIn("Vortex is running", self.command("--apply", name, "--sync-vortex", expected=1))
+
+
+@unittest.skipUnless(native.AVAILABLE, "Windows, Node and existing classic-level@3.0.0 runtime required")
+class PackageReconstructionTests(unittest.TestCase):
+    setUp = fixtures.NightCityRestoreTests.setUp
+    write = staticmethod(fixtures.NightCityRestoreTests.write)
+    snapshot = fixtures.NightCityRestoreTests.snapshot
+    prepare = native.OfflineTests.prepare
+    seed = native.OfflineTests.seed
+    command = ManagedApplyTests.command
+    journal = ManagedApplyTests.journal
+    replace_metadata = ManagedApplyTests.replace_metadata
+
+    def captured(self, **kwargs):
+        return ManagedApplyTests.captured(self, legacy=False, **kwargs)
+
+    def registry(self):
+        with db.lease(self.provider.database), self.provider.copied() as (copied, _, _):
+            return self.provider.run("capture", copied)["registrations"]
+
+    def inventory(self):
+        return central.scan({"game": self.game, "staging": self.stage, "settings": self.settings,
+                             "profiles": self.provider.data / "cyberpunk2077/profiles"})[0]
+
+    def remove_alpha(self):
+        # Delete only the generated test registration. Leave the old profile's reference intact.
+        script = """
+const path=require('node:path'),req=require('node:module').createRequire(path.join(process.argv[2],'package.json'));
+const {ClassicLevel}=req('classic-level');
+(async()=>{const db=new ClassicLevel(process.argv[1],{keyEncoding:'utf8',valueEncoding:'utf8'});
+try {await db.open();const ops=[];for await(const key of db.keys()) {
+if(key.startsWith('persistent###mods###cyberpunk2077###alpha.dot###')) ops.push({type:'del',key});}
+await db.batch(ops,{sync:true});}finally{await db.close();}})().catch(()=>process.exitCode=1);
+"""
+        subprocess.run([native.NODE, "-e", script, str(self.provider.database), str(native.RUNTIME)],
+                       check=True, capture_output=True, timeout=20)
+        self.mod.unlink()
+        shutil.rmtree(self.staged_mod.parents[3])
+
+    def assert_undo(self, record, before_files, before_registry, active_profile="stable"):
+        self.command("--undo", record["id"], "--yes")
+        self.assertEqual(self.inventory(), before_files)
+        self.assertEqual(self.registry(), before_registry)
+        self.assertEqual(self.provider.read()["activeProfileId"], active_profile)
+
+    def test_removed_package_registration_and_links_return_then_undo_restores_absence(self):
+        name = self.captured()
+        self.remove_alpha()
+        before, registry = self.inventory(), self.registry()
+        snapshot_bytes = (self.snap / "game/vortex.deployment.json").read_bytes()
+        self.command("--apply", name, "--sync-vortex")
+        _, record = self.journal()
+        mapping = next(row for row in record["vortex"]["plan"]["packages"] if row["sourceId"] == "alpha.dot")
+        target = self.stage / mapping["installationPath"] / "archive/pc/mod/mod.archive"
+        self.assertEqual(target.read_bytes(), b"test mod")
+        self.assertTrue(os.path.samefile(target, self.mod))
+        self.assertFalse(os.path.samefile(target, self.snap / "staging/mod package/archive/pc/mod/mod.archive"))
+        self.assertNotIn("alpha.dot", self.registry())
+        self.assertTrue(record["vortex"]["plan"]["profile"]["modState"][mapping["id"]]["enabled"])
+        manifest = ncr.read_json(self.game / "vortex.deployment.json")
+        self.assertEqual(manifest["files"][0]["source"], mapping["installationPath"])
+        self.assertEqual((self.snap / "game/vortex.deployment.json").read_bytes(), snapshot_bytes)
+        self.assert_undo(record, before, registry)
+        self.assertFalse((self.stage / mapping["installationPath"]).exists())
+
+    def test_updated_package_coexists_with_snapshot_version_and_undo_returns_v2(self):
+        name = self.captured()
+        self.seed([("persistent###mods###cyberpunk2077###alpha.dot###attributes###version", "2")])
+        self.write(self.staged_mod, b"updated version two")
+        before, registry = self.inventory(), self.registry()
+        self.command("--apply", name, "--sync-vortex")
+        _, record = self.journal()
+        cloned = next(row for row in record["vortex"]["plan"]["packages"] if row["sourceId"] == "alpha.dot")
+        self.assertEqual(self.registry()["alpha.dot"], registry["alpha.dot"])
+        self.assertEqual(self.registry()[cloned["id"]]["attributes"]["version"], "1")
+        self.assertEqual(self.staged_mod.read_bytes(), b"updated version two")
+        self.assertEqual(self.mod.read_bytes(), b"test mod")
+        self.assertFalse(os.path.samefile(self.mod, self.staged_mod))
+        self.assertNotIn("alpha.dot", record["vortex"]["plan"]["profile"]["modState"])
+        self.assert_undo(record, before, registry)
+        self.assertTrue(os.path.samefile(self.mod, self.staged_mod))
+
+    def test_additional_live_package_is_preserved_during_reconstruction_and_undo(self):
+        name = self.captured()
+        self.remove_alpha()
+        self.seed([("persistent###mods###cyberpunk2077###later", {
+            "id": "later", "state": "installed", "type": "", "installationPath": "later"})])
+        self.write(self.stage / "later/payload.bin", b"extra current package")
+        before, registry = self.inventory(), self.registry()
+        self.command("--apply", name, "--sync-vortex")
+        _, record = self.journal()
+        self.assertEqual(self.registry()["later"], registry["later"])
+        self.assertEqual((self.stage / "later/payload.bin").read_bytes(), b"extra current package")
+        self.assertNotIn("later", record["vortex"]["plan"]["profile"]["modState"])
+        self.assert_undo(record, before, registry)
+
+    def test_disabled_missing_package_is_rebuilt_without_being_deployed(self):
+        name = self.captured()
+        (self.stage / "beta/disabled.txt").unlink()
+        before, registry = self.inventory(), self.registry()
+        self.command("--apply", name, "--sync-vortex")
+        _, record = self.journal()
+        row = next(row for row in record["vortex"]["plan"]["packages"] if row["sourceId"] == "beta")
+        self.assertFalse(record["vortex"]["plan"]["profile"]["modState"][row["id"]]["enabled"])
+        self.assertEqual((self.stage / row["installationPath"] / "disabled.txt").read_bytes(), b"disabled package")
+        self.assertFalse((self.game / "disabled.txt").exists())
+        self.assert_undo(record, before, registry)
+
+    def test_dry_run_and_corrupt_saved_payload_never_mutate_live_data(self):
+        name = self.captured()
+        self.remove_alpha()
+        before, registry = self.inventory(), self.provider.read()
+        preview = self.command("--apply", name, "--sync-vortex", "--dry-run")
+        self.assertIn("Package reconstruction: 1 registrations", preview)
+        self.assertFalse(list(self.store.glob("restore-*")))
+        self.assertEqual(self.inventory(), before)
+        self.assertEqual(self.provider.read(), registry)
+        self.write(self.snap / "staging/mod package/archive/pc/mod/mod.archive", b"corrupt saved bytes")
+        self.command("--apply", name, "--sync-vortex", expected=1)
+        self.assertFalse(list(self.store.glob("restore-*")))
+        self.assertEqual(self.inventory(), before)
+        self.assertEqual(self.provider.read(), registry)
+
+    def test_rule_ids_tags_type_and_installer_choices_are_mapped_without_editing_old_instances(self):
+        def custom(test):
+            test.seed([
+                ("persistent###mods###cyberpunk2077###alpha.dot###type", "custom-synthetic"),
+                ("persistent###mods###cyberpunk2077###alpha.dot###attributes###installerChoices", {"option": "chosen"}),
+                ("persistent###mods###cyberpunk2077###alpha.dot###rules", [
+                    {"type": "after", "reference": {"id": "beta", "idHint": "beta", "tag": "beta-tag"}}]),
+                ("persistent###mods###cyberpunk2077###beta###attributes###referenceTag", "beta-tag")])
+        name = self.captured(prepare_hook=custom)
+        self.write(self.stage / "beta/disabled.txt", b"new beta bytes")
+        before, registry = self.inventory(), self.registry()
+        self.command("--apply", name, "--sync-vortex")
+        _, record = self.journal()
+        mapping = {row["sourceId"]: row["id"] for row in record["vortex"]["plan"]["packages"]}
+        current = self.registry()
+        alpha, beta = current[mapping["alpha.dot"]], current[mapping["beta"]]
+        self.assertEqual(alpha["type"], "custom-synthetic")
+        self.assertEqual(alpha["attributes"]["installerChoices"], {"option": "chosen"})
+        self.assertEqual(alpha["rules"][0]["reference"], {
+            "id": mapping["beta"], "idHint": mapping["beta"], "tag": beta["attributes"]["referenceTag"]})
+        self.assertNotEqual(beta["attributes"]["referenceTag"], "beta-tag")
+        self.assertEqual(current["alpha.dot"], registry["alpha.dot"])
+        self.assertEqual(current["beta"], registry["beta"])
+        self.assert_undo(record, before, registry)
+
+    def test_repeated_apply_reuses_package_and_newest_first_undo_preserves_it(self):
+        name = self.captured()
+        self.remove_alpha()
+        before, registry = self.inventory(), self.registry()
+        self.command("--apply", name, "--sync-vortex")
+        first_path, first = self.journal()
+        invalid = copy.deepcopy(first["vortex"]["plan"])
+        invalid["schema"] = 1
+        with db.lease(self.provider.database), self.provider.copied() as (copied, _, _):
+            with self.assertRaisesRegex(ValueError, "helper failed"):
+                self.provider.run("managed-status", copied, {"plan": invalid})
+        output = self.command("--apply", name, "--sync-vortex")
+        self.assertIn("Package reconstruction: 0 registrations, 0 files", output)
+        second_path = next(p for p in self.store.glob("restore-*/restore-*.json") if p != first_path)
+        second = ncr.read_json(second_path)
+        package = first["vortex"]["plan"]["packages"][0]
+        self.command("--undo", second["id"], "--yes")
+        self.assertIn(package["id"], self.registry())
+        self.assert_undo(first, before, registry)
+
+    def test_lost_native_acknowledgement_rolls_back_rebuilt_packages_and_registration(self):
+        name = self.captured()
+        self.remove_alpha()
+        before, registry = self.inventory(), self.registry()
+        original = db.Offline.run
+        def lost_ack(provider, mode, *args, **kwargs):
+            result = original(provider, mode, *args, **kwargs)
+            if mode == "managed-write":
+                raise ValueError("synthetic lost acknowledgement after commit")
+            return result
+        with patch.object(db.Offline, "run", lost_ack):
+            self.command("--apply", name, "--sync-vortex", expected=1)
+        _, record = self.journal()
+        self.assertEqual(record["status"], "undone")
+        self.assertEqual(self.inventory(), before)
+        self.assertEqual(self.registry(), registry)
+        self.assertFalse((self.provider.backups / "pending.json").exists())
+
+    def test_failed_registration_inverse_leaves_pending_and_resumes_with_central_undo(self):
+        name = self.captured()
+        self.remove_alpha()
+        before, registry = self.inventory(), self.registry()
+        original = Managed.edit
+        def fail_after_commit(managed, *args, **kwargs):
+            original(managed, *args, **kwargs)
+            raise ValueError("synthetic failure after registration")
+        with patch.object(Managed, "edit", fail_after_commit), patch.object(
+                Managed, "restore_central", side_effect=ValueError("synthetic inverse failure")):
+            self.command("--apply", name, "--sync-vortex", expected=1)
+        path, record = self.journal()
+        self.assertEqual(record["status"], "installing")
+        self.assertTrue((self.provider.backups / "pending.json").exists())
+        self.assert_undo(record, before, registry)
+        self.assertEqual(ncr.read_json(path)["status"], "undone")
+        self.assertFalse((self.provider.backups / "pending.json").exists())
+
+    def test_occupied_reconstruction_identity_is_preserved_while_using_another_identity(self):
+        name = self.captured()
+        self.remove_alpha()
+        self.command("--apply", name, "--sync-vortex")
+        first_path, record = self.journal()
+        package = record["vortex"]["plan"]["packages"][0]
+        saved = self.registry()[package["id"]]
+        self.command("--undo", record["id"], "--yes")
+        self.seed([("persistent###mods###cyberpunk2077###" + package["id"], saved)])
+        self.write(self.stage / package["installationPath"] / "foreign.txt", b"retain this occupied namespace")
+        before, registry = self.inventory(), self.registry()
+        self.command("--apply", name, "--sync-vortex")
+        second_path = next(p for p in self.store.glob("restore-*/restore-*.json") if p != first_path)
+        second = ncr.read_json(second_path)
+        new_package = second["vortex"]["plan"]["packages"][0]
+        self.assertNotEqual(new_package["id"], package["id"])
+        self.assertEqual(self.registry()[package["id"]], registry[package["id"]])
+        self.assertEqual((self.stage / package["installationPath"] / "foreign.txt").read_bytes(), b"retain this occupied namespace")
+        self.assertEqual(self.mod.read_bytes(), b"test mod")
+        self.assert_undo(second, before, registry)
+
+    def test_updated_reconstructed_dependency_gets_new_identity_and_referring_rules(self):
+        def custom(test):
+            test.seed([("persistent###mods###cyberpunk2077###alpha.dot###rules",
+                        [{"type": "after", "reference": {"id": "beta"}}])])
+        name = self.captured(prepare_hook=custom)
+        self.write(self.stage / "beta/disabled.txt", b"beta version two")
+        initial, initial_registry = self.inventory(), self.registry()
+        self.command("--apply", name, "--sync-vortex")
+        first_path, first = self.journal()
+        old = {p["sourceId"]: p for p in first["vortex"]["plan"]["packages"]}
+        self.seed([("persistent###mods###cyberpunk2077###" + old["beta"]["id"] + "###attributes###version", "3")])
+        self.write(self.stage / old["beta"]["installationPath"] / "disabled.txt", b"beta version three")
+        before, registry = self.inventory(), self.registry()
+        self.command("--apply", name, "--sync-vortex")
+        second_path = next(p for p in self.store.glob("restore-*/restore-*.json") if p != first_path)
+        second = ncr.read_json(second_path)
+        new = {p["sourceId"]: p for p in second["vortex"]["plan"]["packages"]}
+        for key in ("alpha.dot", "beta"):
+            self.assertNotEqual(new[key]["id"], old[key]["id"])
+            self.assertEqual(self.registry()[old[key]["id"]], registry[old[key]["id"]])
+        alpha = self.registry()[new["alpha.dot"]["id"]]
+        self.assertEqual(alpha["rules"][0]["reference"]["id"], new["beta"]["id"])
+        self.assertEqual((self.stage / old["beta"]["installationPath"] / "disabled.txt").read_bytes(), b"beta version three")
+        self.assert_undo(second, before, registry, first["vortex"]["plan"]["profile"]["id"])
+        self.assert_undo(first, initial, initial_registry)
+
+    def test_empty_package_directory_and_absent_profile_flag_are_reconstructed(self):
+        name = self.captured()
+        shutil.rmtree(self.stage / "absent")
+        before, registry = self.inventory(), self.registry()
+        self.command("--apply", name, "--sync-vortex")
+        _, record = self.journal()
+        package = next(p for p in record["vortex"]["plan"]["packages"] if p["sourceId"] == "absent")
+        self.assertTrue((self.stage / package["installationPath"] / "empty").is_dir())
+        self.assertNotIn(package["id"], record["vortex"]["plan"]["profile"]["modState"])
+        self.assert_undo(record, before, registry)
+
+    def test_invalid_registration_and_collection_reconstruction_fail_before_live_mutation(self):
+        name = self.captured()
+        state = ncr.read_json(self.snap / "state.json")
+        metadata = ncr.read_json(self.snap / "mods.json")
+        alpha = next(m for m in metadata["mods"] if m["id"] == "alpha.dot")
+        self.remove_alpha()
+        before, registry = self.inventory(), self.registry()
+        alpha["registration"]["attributes"]["secret"] = "SYNTHETIC-SECRET"
+        self.replace_metadata(state, metadata)
+        self.command("--apply", name, "--sync-vortex", expected=1)
+        del alpha["registration"]["attributes"]["secret"]
+        alpha["registration"]["type"] = "collection"
+        self.replace_metadata(state, metadata)
+        self.assertIn("Collection", self.command("--apply", name, "--sync-vortex", expected=1))
+        self.assertFalse(list(self.store.glob("restore-*")))
+        self.assertEqual(self.inventory(), before)
+        self.assertEqual(self.registry(), registry)
 
 
 if __name__ == "__main__":

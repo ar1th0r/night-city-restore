@@ -119,6 +119,27 @@ function projection(rows) {
     stagingPattern: state.settings?.mods?.installPath?.[GAME] ?? null,
     needToDeploy: need, logicalDigest: hashRows(rows) };
 }
+function registration(mod) {
+  // Deliberate export allowlist: no account data, URLs, download ids or unknown attributes.
+  const attributes = Object.fromEntries(Object.entries(mod.attributes ?? {}).filter(([key]) => [
+    'name','modName','version','modVersion','author','source','fileName','fileSize','fileMD5',
+    'logicalFileName','additionalLogicalFileNames','customFileName','downloadGame','game','fileType',
+    'modId','fileId','category','installTime','installedAsDependency','referenceTag','referenceTags',
+    'installerChoices','patches','fileList','scriptExtender','is4GBPatcher','isPrimary','modSize',
+  ].includes(key)));
+  const rules = (mod.rules ?? []).map(rule => {
+    insist(object(rule) && object(rule.reference));
+    const ref = Object.fromEntries(Object.entries(rule.reference).filter(([key]) => [
+      'id','idHint','md5Hint','tag','repo','fileMD5','fileExpression','logicalFileName','versionMatch','gameId',
+    ].includes(key)));
+    const result = {type: rule.type, reference: ref, ...Object.fromEntries(Object.entries(rule).filter(([key]) =>
+      ['ignored','installerChoices','fileList','patches','phase'].includes(key)))};
+    for (const key of ['patches','phase']) if (result[key] === undefined && rule.extra?.[key] !== undefined) result[key] = rule.extra[key];
+    return result;
+  });
+  return {id: mod.id, state: mod.state, type: mod.type ?? '', installationPath: mod.installationPath,
+    attributes, rules, fileOverrides: mod.fileOverrides ?? [], enabledINITweaks: mod.enabledINITweaks ?? []};
+}
 function putAt(rows, parts, value) {
   // Existing blob rows must be updated in place; never add overlapping leaf rows.
   for (let count = 1; count <= parts.length; count++) {
@@ -216,7 +237,7 @@ function normalizedProfile(value) {
 }
 function selectionAfter(profile) { return selections.map((_, i) => ({present: true, value: i === 3 ? true : profile.id})); }
 function validateManaged(plan) {
-  insist(object(plan) && plan.schema === 1 && object(plan.profile) && Array.isArray(plan.before)
+  insist(object(plan) && [1,2].includes(plan.schema) && object(plan.profile) && Array.isArray(plan.before)
     && plan.before.length === selections.length && Array.isArray(plan.prune));
   const p = plan.profile;
   insist(Object.keys(p).sort().join(',') === 'features,gameId,id,lastActivated,modState,name');
@@ -235,13 +256,26 @@ function validateManaged(plan) {
   });
   const allowed = new Set(selections.flatMap(parts => parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join(SEP))));
   insist(plan.prune.length <= allowed.size && plan.prune.every(p => Array.isArray(p) && allowed.has(p.join(SEP))));
+  if (plan.schema === 1) insist(!Object.hasOwn(plan, 'registrations'));
+  if (plan.schema === 2) {
+    insist(Array.isArray(plan.registrations) && plan.registrations.length <= 10000);
+    const seen = new Set();
+    for (const mod of plan.registrations) {
+      insist(object(mod) && !seen.has(id(mod.id)) && mod.state === 'installed'
+        && typeof mod.installationPath === 'string' && typeof mod.type === 'string');
+      insist(same(registration(mod), mod)); seen.add(mod.id);
+    }
+  }
 }
 function managedState(rows, plan) {
   validateManaged(plan);
   const state = stateOf(rows), existing = at(state, profileParts(plan.profile));
-  const before = !existing.present && selections.every((p, i) => same(at(state, p), plan.before[i]));
+  const registrations = plan.registrations ?? [];
+  const before = !existing.present && selections.every((p, i) => same(at(state, p), plan.before[i]))
+    && registrations.every(mod => !at(state,['persistent','mods',GAME,mod.id]).present);
   const after = existing.present && same(normalizedProfile(existing.value), plan.profile)
-    && selections.every((p, i) => same(at(state, p), selectionAfter(plan.profile)[i]));
+    && selections.every((p, i) => same(at(state, p), selectionAfter(plan.profile)[i]))
+    && registrations.every(mod => same(at(state,['persistent','mods',GAME,mod.id]),{present:true,value:mod}));
   return before ? 'before' : after ? 'after' : 'conflict';
 }
 function managedEdit(rows, plan, inverse = false) {
@@ -250,6 +284,7 @@ function managedEdit(rows, plan, inverse = false) {
   const next = new Map(rows);
   if (inverse && status === 'after') {
     deleteAt(next, profileParts(plan.profile));
+    for (const mod of plan.registrations ?? []) deleteAt(next,['persistent','mods',GAME,mod.id]);
     selections.forEach((p, i) => {
       if (plan.before[i].present) putAt(next, p, plan.before[i].value); else deleteAt(next, p);
     });
@@ -258,6 +293,7 @@ function managedEdit(rows, plan, inverse = false) {
       if (current.present && object(current.value) && Object.keys(current.value).length === 0) deleteAt(next, p);
     }
   } else if (!inverse && status === 'before') {
+    for (const mod of plan.registrations ?? []) putSavedTree(next,['persistent','mods',GAME,mod.id],mod);
     putTree(next, profileParts(plan.profile), plan.profile);
     selections.forEach((p,i) => putAt(next, p, selectionAfter(plan.profile)[i].value));
   }
@@ -285,7 +321,14 @@ function managedPlan(rows, request) {
   managedAssert(!Object.hasOwn(state.persistent.profiles, request.id), 'profile-id-collision');
   const name = availableProfileName(state.persistent.profiles, request.name);
   insist(Array.isArray(request.mods) && request.mods.length <= 10000);
-  const registry = state.persistent.mods?.[GAME] ?? {}; const flags = Object.create(null), seen = new Set();
+  const registry = {...(state.persistent.mods?.[GAME] ?? {})};
+  const registrations = request.registrations ?? [];
+  insist(Array.isArray(registrations) && registrations.length <= 10000);
+  for (const mod of registrations) {
+    managedAssert(object(mod) && !Object.hasOwn(registry,id(mod.id)), 'registration-id-collision');
+    registry[mod.id] = mod;
+  }
+  const flags = Object.create(null), seen = new Set();
   for (const row of request.mods) {
     id(row.id); insist(!seen.has(row.id)); seen.add(row.id);
     insist(typeof row.entryPresent === 'boolean' && typeof row.managerRecord === 'boolean');
@@ -304,6 +347,7 @@ function managedPlan(rows, request) {
   const profile = canonical({id: request.id, gameId: GAME, name, features: {},
     modState: flags, lastActivated: request.now});
   const plan = {schema: 1, profile, before: selections.map(p => at(state, p)), prune: []};
+  if (Object.hasOwn(request,'registrations')) Object.assign(plan,{schema:2,registrations});
   for (const parts of selections) for (let count=1; count<parts.length; count++) {
     const prefix = parts.slice(0,count);
     if (!at(state,prefix).present && !plan.prune.some(p => same(p,prefix))) plan.prune.push(prefix);
@@ -362,7 +406,7 @@ function scopeEdit(rows, saved, ownedProfile) {
 }
 async function main() {
   const [mode, database, runtime] = process.argv.slice(2);
-  insist(['dump', 'plan', 'write', 'restore', 'managed-plan', 'managed-status', 'managed-inverse-plan', 'managed-write', 'managed-inverse', 'scope-status', 'scope-plan', 'scope-write'].includes(mode));
+  insist(['dump', 'capture', 'plan', 'write', 'restore', 'managed-plan', 'managed-status', 'managed-inverse-plan', 'managed-write', 'managed-inverse', 'scope-status', 'scope-plan', 'scope-write'].includes(mode));
   const requireRuntime = createRequire(path.join(path.resolve(runtime), 'package.json'));
   insist(requireRuntime('classic-level/package.json').version === '3.0.0');
   const { ClassicLevel } = requireRuntime('classic-level');
@@ -385,8 +429,11 @@ async function main() {
           expectedDigest:scoped.expectedDigest,scopeDigest:scoped.scopeDigest}));return;
       }
     }
-    if (mode === 'dump') {
-      const result = JSON.stringify(projection(rows)); insist(Buffer.byteLength(result) <= 8 * 1024 * 1024);
+    if (mode === 'dump' || mode === 'capture') {
+      const view = projection(rows);
+      if (mode === 'capture') view.registrations = Object.fromEntries(Object.entries(
+        stateOf(rows).persistent?.mods?.[GAME] ?? {}).map(([key, mod]) => [key, registration(mod)]));
+      const result = JSON.stringify(view); insist(Buffer.byteLength(result) <= 8 * 1024 * 1024);
       console.log(result); return;
     }
     if (mode === 'managed-plan') {

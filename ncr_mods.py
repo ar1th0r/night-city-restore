@@ -10,6 +10,98 @@ from ncr_files import read_json, regular_file, relative
 
 MAX_METADATA = 1024 * 1024
 COMPONENT = "mods.json"
+REGISTRATION_ATTRIBUTES = frozenset((
+    "name", "modName", "version", "modVersion", "author", "source", "fileName", "fileSize", "fileMD5",
+    "logicalFileName", "additionalLogicalFileNames", "customFileName", "downloadGame", "game", "fileType",
+    "modId", "fileId", "category", "installTime", "installedAsDependency", "referenceTag", "referenceTags",
+    "installerChoices", "patches", "fileList", "scriptExtender", "is4GBPatcher", "isPrimary", "modSize",
+))
+REFERENCE_FIELDS = frozenset(("id", "idHint", "md5Hint", "tag", "repo", "fileMD5", "fileExpression",
+                              "logicalFileName", "versionMatch", "gameId"))
+
+
+def native_id(value):
+    text(value)
+    if "###" in value or value in ("__proto__", "prototype", "constructor"):
+        raise ValueError("Invalid native mod identity.")
+
+
+def bounded_json(value, depth=0):
+    """Validate captured installer data without allowing arbitrary executable values."""
+    if depth > 16:
+        raise ValueError("Registration metadata is too deeply nested.")
+    if value is None or type(value) is bool:
+        return
+    if type(value) in (int, float):
+        if not -2**53 < value < 2**53:
+            raise ValueError("Invalid registration number.")
+    elif isinstance(value, str):
+        if len(value) > 4096 or any(ord(c) < 32 for c in value):
+            raise ValueError("Invalid registration text.")
+    elif isinstance(value, (dict, list)):
+        if len(value) > 10000:
+            raise ValueError("Registration metadata is too large.")
+        if isinstance(value, dict):
+            for key in value:
+                native_id(key)
+                if key.casefold() in ("secret", "token", "password", "apikey", "authorization"):
+                    raise ValueError("Sensitive fields are not captured as registration metadata.")
+        for item in value.values() if isinstance(value, dict) else value:
+            bounded_json(item, depth + 1)
+    else:
+        raise ValueError("Invalid registration value.")
+
+
+def validate_registration(value, row):
+    exact(value, ("id", "state", "type", "installationPath", "attributes", "rules",
+                  "fileOverrides", "enabledINITweaks"))
+    native_id(value["id"])
+    if (value["id"] != row["id"] or value["state"] != row["installationState"]
+            or value["installationPath"] != row["installationPath"]):
+        raise ValueError("Registration differs from its captured mod identity.")
+    if not isinstance(value["type"], str) or len(value["type"]) > 256 or any(ord(c) < 32 for c in value["type"]):
+        raise ValueError("Invalid captured mod type.")
+    attrs = value["attributes"]
+    if not isinstance(attrs, dict) or attrs.keys() - REGISTRATION_ATTRIBUTES:
+        raise ValueError("Unsupported captured mod attributes.")
+    if "referenceTag" in attrs:
+        native_id(attrs["referenceTag"])
+    if "referenceTags" in attrs:
+        if not isinstance(attrs["referenceTags"], list):
+            raise ValueError("Invalid captured reference tags.")
+        for tag in attrs["referenceTags"]:
+            native_id(tag)
+    for key in ("name", "version"):
+        declared = attrs.get(key)
+        if key == "name" and declared is None:
+            declared = attrs.get("modName")
+        if key in row and declared != row[key]:
+            raise ValueError("Registration declarations differ from the captured mod row.")
+    for key in ("fileOverrides", "enabledINITweaks"):
+        if not isinstance(value[key], list):
+            raise ValueError("Invalid captured mod file list.")
+        for path in value[key]:
+            relative(path)
+    if not isinstance(value["rules"], list):
+        raise ValueError("Invalid captured mod rules.")
+    for rule in value["rules"]:
+        exact(rule, ("type", "reference"), ("ignored", "installerChoices", "fileList", "patches", "phase"))
+        if rule["type"] not in ("before", "after", "conflicts", "requires", "recommends"):
+            raise ValueError("Unsupported captured mod rule.")
+        ref = rule["reference"]
+        if not isinstance(ref, dict) or not ref or ref.keys() - REFERENCE_FIELDS:
+            raise ValueError("Unsupported captured mod reference.")
+        for key in ("id", "idHint", "tag"):
+            if key in ref:
+                native_id(ref[key])
+        if "repo" in ref:
+            exact(ref["repo"], ("repository",), ("campaign", "gameId", "modId", "fileId"))
+            for item in ref["repo"].values():
+                text(item)
+        if "ignored" in rule and type(rule["ignored"]) is not bool:
+            raise ValueError("Invalid ignored rule flag.")
+    bounded_json(value)
+    return value
 
 
 def encoded(value):
@@ -34,13 +126,13 @@ def text(value):
 
 def validate(value):
     exact(value, ("formatVersion", "source", "profile", "mods", "needToDeploy", "handoff", "fileBinding"))
-    if type(value["formatVersion"]) is not int or value["formatVersion"] not in (1, 2):
+    if type(value["formatVersion"]) is not int or value["formatVersion"] not in (1, 2, 3):
         raise ValueError("Unsupported profile metadata version.")
     source = value["source"]
     exact(source, ("vortexVersion", "exporterVersion", "observedAt"))
     for item in source.values():
         text(item)
-    exporter = "0.3.0" if value["formatVersion"] == 1 else "0.4.0-offline"
+    exporter = {1: "0.3.0", 2: "0.4.0-offline", 3: "0.5.0-offline"}[value["formatVersion"]]
     if source["vortexVersion"] != "2.12.0" or source["exporterVersion"] != exporter:
         raise ValueError("Unsupported Vortex metadata adapter.")
     try:
@@ -78,7 +170,8 @@ def validate(value):
     ids, paths = set(), set()
     for row in rows:
         exact(row, ("id", "managerRecord", "entryPresent", "enabled"),
-              ("installationState", "installationPath", "name", "version"))
+              ("installationState", "installationPath", "name", "version")
+              + (("registration",) if value["formatVersion"] == 3 else ()))
         text(row["id"])
         if row["id"] in ids:
             raise ValueError("Duplicate manager mod ID.")
@@ -99,6 +192,8 @@ def validate(value):
             for key in ("name", "version"):
                 if key in row:
                     text(row[key])
+            if value["formatVersion"] == 3:
+                validate_registration(row.get("registration"), row)
         elif set(row) != {"id", "managerRecord", "entryPresent", "enabled"}:
             raise ValueError("Profile-only reference has manager fields.")
     if len(encoded(value)) > MAX_METADATA:
@@ -110,7 +205,7 @@ def _metadata(capture, file_binding):
     view = capture["view"]
     payload = view["payload"]
     return validate({
-        "formatVersion": 2 if "handoff" in capture else 1,
+        "formatVersion": capture.get("formatVersion", 2 if "handoff" in capture else 1),
         "source": {key: view[key] for key in ("vortexVersion", "exporterVersion", "observedAt")},
         "profile": {**payload["profile"], "selection": capture["selection"]},
         "mods": payload["mods"], "needToDeploy": payload["needToDeploy"],
@@ -135,7 +230,7 @@ def load_component(path, state):
     exact(state.get("components"), ("mods",))
     record = state["components"]["mods"]
     exact(record, ("path", "formatVersion", "size", "sha256"))
-    if record["path"] != COMPONENT or type(record["formatVersion"]) is not int or record["formatVersion"] not in (1, 2):
+    if record["path"] != COMPONENT or type(record["formatVersion"]) is not int or record["formatVersion"] not in (1, 2, 3):
         raise ValueError("Unsupported mod component reference.")
     validate_record(record)
     if record["size"] > MAX_METADATA:
@@ -196,7 +291,8 @@ def snapshot_report(store, name):
             files = below(stage_keys, key + "/")
             evidence = {"stagingFiles": files, "recordedHardlinks": below(link_sources, key + "/"),
                         "stagingPayload": "files" if files else "empty-directory" if key in stage_folders else "not-captured"}
-        report["mods"].append({**row, "status": status, "effectiveEnabled": row["enabled"] is True,
+        report["mods"].append({**{k: v for k, v in row.items() if k != "registration"},
+                               "status": status, "effectiveEnabled": row["enabled"] is True,
                                "installed": row["installationState"] == "installed" if row["managerRecord"] else None,
                                **evidence})
     report["counts"] = counts

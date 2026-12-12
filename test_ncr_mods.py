@@ -360,6 +360,11 @@ class ProviderRoutingTests(unittest.TestCase):
             selected = {**result["view"]["payload"]["profile"], "mods": result["view"]["payload"]["mods"]}
             view = {"profiles": [selected], "activeProfileId": "stable", "nextProfileId": "stable",
                     "gamePath": str(root / "game"), "stagingPattern": str(root / "staging"), "needToDeploy": True}
+            view["registrations"] = {row["id"]: {
+                "id": row["id"], "state": row["installationState"], "type": "",
+                "installationPath": row["installationPath"], "attributes": {"name": row["name"]} if "name" in row else {},
+                "rules": [], "fileOverrides": [], "enabledINITweaks": []}
+                for row in selected["mods"] if row["managerRecord"]}
             with (patch.object(database, "Offline") as factory, patch.object(database, "inventory", return_value={}),
                   patch.object(database, "lease", return_value=nullcontext()), ExitStack() as resources):
                 provider = factory.return_value

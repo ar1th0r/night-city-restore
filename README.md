@@ -44,7 +44,16 @@ ncr --version
 ncr-vortex --help
 ```
 
-[Setup details and options](docs/setup.md) cover custom/private targets, offline-runtime trust and direct wheel installation. Python remains a prerequisite; setup does not install Python itself. First setup needs network access. From a development checkout, `.\ncr.cmd` and `.\ncr-vortex.cmd` use current source code and can reuse the prepared runtime.
+[Setup details and options](docs/setup.md) cover custom/private targets, offline-runtime trust and direct wheel installation. Python remains a prerequisite; setup does not install Python itself. First setup needs network access. From a checkout, the two commands run current source code without installing NCR first:
+
+```powershell
+.\ncr.cmd --help
+.\ncr-vortex.cmd --help
+python -m ncr --help
+python -m ncr-vortex --help
+```
+
+The `.cmd` files are convenient Windows launchers; PowerShell requires the `.\` prefix for files in the current directory. They forward options and exit codes without changing the working directory. `setup.cmd` starts the full private installer directly from `src/ncr/setup/`; no extra setup Python files are needed in the root. Both CLIs can reuse the prepared runtime. The public Vortex CLI/module name is `ncr-vortex`; its internal Python import package is `ncr_vortex`.
 
 ## Create Snapshot
 
@@ -121,7 +130,7 @@ Older states remain readable. If no profile metadata was captured, the view expl
 
 ### Standalone Vortex CLI
 
-`ncr-vortex` is a separate offline database CLI for inspection and controlled tests. Start with `list-profiles` and the read-only mod lists. The [complete command reference and test order](ncr-vortex/README.md) describes all commands/options, atomic status changes, backups, full-database restore and optional native deployment. From a checkout use `.\ncr-vortex.cmd`.
+`ncr-vortex` is a separate offline database CLI for inspection and controlled tests. Start with `list-profiles` and the read-only mod lists. The [complete command reference and test order](docs/vortex-cli.md) describes all commands/options, atomic status changes, backups, full-database restore and optional native deployment. From a checkout use `.\ncr-vortex.cmd`.
 
 Many users enable autodeploy: a later Vortex start/profile selection can immediately deploy files. Treat that as a separate deployment-capable action, not a passive UI check. Managed snapshot/profile integration currently supports the offline slice above. Explicit standalone deployment is available through the optional deploy extension; basic standalone/Autoloot live qualification and one [format 3 reconstruction/deploy/undo trial](TESTS.md#format-3-reconstruction-live-checkpoint-2026-12-12) have passed; broader qualification remains open. The abandoned startup implementation is preserved in the [archive](archive/README.md), outside active runtime.
 

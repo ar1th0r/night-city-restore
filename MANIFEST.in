@@ -1,9 +1,8 @@
-include CHANGELOG.md RELEASING.md ncr.cmd ncr_setup.py test_ncr.py
+include CHANGELOG.md RELEASING.md ncr.cmd
 include .github/scripts/release_notes.py
+include .github/scripts/check_package.py
 include AGENTS.md
 include TESTS.md
-include ncr_mods.py test_ncr_mods.py
-include ncr_processes.py test_ncr_vortex_db.py
 include docs/architecture.md docs/state-schema.md docs/cli.md
 include docs/vortex.md docs/steam.md docs/compatibility.md
 include docs/safety.md docs/testing.md docs/roadmap.md
@@ -13,13 +12,13 @@ include .agents/skills/ncr-state/SKILL.md
 include .agents/skills/ncr-vortex/SKILL.md
 include .agents/skills/ncr-review/SKILL.md
 include .github/workflows/ci.yml .github/workflows/release.yml
-include ncr_vortex_loader.py ncr_install.py test_ncr_install.py setup.cmd ncr-vortex.cmd
+include setup.cmd ncr-vortex.cmd
 include docs/vortex-offline.md docs/setup.md
 include docs/vortex-deploy.md
 include docs/vortex-apply-plan.md
-recursive-include ncr-vortex *.py *.js *.cjs *.json *.md
-include test_ncr_vortex_deploy.py
-include test_ncr_vortex_apply.py
-include ncr_restore.py test_ncr_restore.py
+recursive-include src *.py *.js *.cjs *.json *.md
+recursive-include tests *.py *.cjs
+include ncr.py ncr-vortex.py
 include docs/restore.md
 include archive/README.md archive/vortex-bridge-2026-12-11.zip
+include docs/vortex-cli.md

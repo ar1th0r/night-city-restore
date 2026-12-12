@@ -1,3 +1,4 @@
 @echo off
-python -B "%~dp0ncr-vortex" %*
+setlocal DisableDelayedExpansion
+python -B "%~dp0ncr-vortex.py" %*
 exit /b %errorlevel%

@@ -1,3 +1,4 @@
 @echo off
-python -B "%~dp0ncr_install.py" %*
+setlocal DisableDelayedExpansion
+python -B "%~dp0src\ncr\setup" %*
 exit /b %errorlevel%

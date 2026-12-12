@@ -2,7 +2,7 @@
 
 ## Implementation checkpoint: 2026-12-11
 
-Implemented: closed-LevelDB-copy capture with `--safe --sync-vortex`, saved-state `--mods STATE` text/JSON reports, and the separate [ncr-vortex](../ncr-vortex/README.md) database CLI. The visible tool directory/command is `ncr-vortex`; `ncr_vortex` is its internal Python package. Schema 1 and metadata component versions 1/2/3 remain readable without migration.
+Implemented: closed-LevelDB-copy capture with `--safe --sync-vortex`, saved-state `--mods STATE` text/JSON reports, and the separate [ncr-vortex](vortex-cli.md) database CLI. The visible tool directory/command is `ncr-vortex`; `ncr_vortex` is its internal Python package. Schema 1 and metadata component versions 1/2/3 remain readable without migration.
 
 The [offline contract](vortex-offline.md) owns the source-verified Vortex 2.12 schema, source leases, narrow projection, atomic flag batches, backups and recovery. [CLI](cli.md#saved-mod-report) owns the report contract. [Setup](setup.md) owns the per-user Python/Node/classic-level installation. Offline capture never starts Vortex. Explicit native deployment is now implemented separately in the [deployment contract](vortex-deploy.md); basic standalone and Autoloot enable/disable live trials passed; broader qualification remains open.
 

@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-from ncr_version import __version__
+sys.path.insert(0, str(ROOT / "src"))
+from ncr.version import __version__
 
 
 def main() -> None:

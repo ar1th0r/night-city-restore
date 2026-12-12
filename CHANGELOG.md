@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Organize implementation under `src/ncr` and `src/ncr_vortex`, with active tests under `tests`; preserve commands and documented source launchers. Tests/scripts use the new module paths directly; obsolete internal import adapters and root Vortex/setup/helper folders/files are removed. Both public CLI spellings support `python -m`; Windows batch launchers provide the same commands and a convenient full setup entry. Validate wheel/sdist resources and installed entry points outside the checkout. User-store paths and persisted formats are unchanged.
+
 - Capture format 3 installed-package registration and reconstruct fully captured missing/updated/edited mod packages during managed apply, preserving current versions alongside mapped saved instances. Central undo restores the exact supported pre-apply package presence/absence. Earlier metadata formats remain readable with strict matching; collections and native lifecycle qualification remain outside this feature.
 
 - Capture Vortex 2.12 profile metadata from a checked offline LevelDB copy and inspect saved intent with `--mods STATE`; ordinary schema 1 snapshots remain readable.

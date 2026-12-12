@@ -1,6 +1,6 @@
 # Releasing Night City Restore
 
-Night City Restore uses [Semantic Versioning](https://semver.org/). Change `__version__` in `ncr_version.py` and add a matching `## X.Y.Z` section to `CHANGELOG.md`. The package and `ncr --version` read the same value. Cyberpunk patches and snapshot schemas have separate versioning.
+Night City Restore uses [Semantic Versioning](https://semver.org/). Change `__version__` in `src/ncr/version.py` and add a matching `## X.Y.Z` section to `CHANGELOG.md`. The package and `ncr --version` read the same value. Cyberpunk patches and snapshot schemas have separate versioning.
 
 ## Validate a release
 

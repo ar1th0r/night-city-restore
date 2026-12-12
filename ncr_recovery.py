@@ -58,13 +58,14 @@ def journal_write(path: Path, record: dict) -> None:
 
 
 def pending_error(path: Path, run: str) -> ValueError:
-    return ValueError(f'An earlier restore was interrupted. Run --undo {run} --store "{path.parent}" '
+    store = path.parent.parent if path.parent.name == run else path.parent
+    return ValueError(f'An earlier restore was interrupted. Run --undo {run} --store "{store}" '
                       "with the original path overrides before continuing.")
 
 
 def check_pending_restore(store: Path, game: Path, ignore: str | None = None) -> None:
     # Old journals have no pointer beside the target, so check the selected store as well.
-    for path in store.glob("restore-*.json"):
+    for path in [*store.glob("restore-*.json"), *store.glob("restore-*/restore-*.json")]:
         run = path.stem
         if run == ignore or not RESTORE_ID.fullmatch(run):
             continue
@@ -72,6 +73,14 @@ def check_pending_restore(store: Path, game: Path, ignore: str | None = None) ->
         if (record.get("status") in ("installing", "undoing")
                 and Path(record["groups"]["game"]["root"]) == game):
             raise pending_error(path, run)
+
+
+def restore_journal(store, run):
+    old = absolute(store / f"{run}.json")
+    new = absolute(store / run / f"{run}.json")
+    if exists(old) and exists(new):
+        raise ValueError("Ambiguous restore journals; preserve both and inspect their ownership.")
+    return new if exists(new) else old
 
 
 def check_pending_target(root: Path, ignore: str | None = None) -> None:

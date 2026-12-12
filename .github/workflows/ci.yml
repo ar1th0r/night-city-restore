@@ -26,6 +26,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      - name: Prepare optional offline Vortex test runtime
+        run: |
+          $ncrRuntime = Join-Path $env:RUNNER_TEMP 'ncr-vortex-runtime'
+          New-Item -ItemType Directory -Path $ncrRuntime -Force | Out-Null
+          Copy-Item -LiteralPath 'ncr-vortex/resources/package.json','ncr-vortex/resources/package-lock.json' -Destination $ncrRuntime
+          npm.cmd ci --prefix $ncrRuntime --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "NCR_VORTEX_RUNTIME=$ncrRuntime" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Run synthetic tests
         run: python -B -m unittest -v
       - name: Check Python syntax

@@ -1,0 +1,7 @@
+{
+  "id": "ncr-vortex-deploy",
+  "name": "NCR Explicit Deployment",
+  "author": "Night City Restore contributors",
+  "version": "0.1.0",
+  "description": "Accept explicit local NCR deployment requests. Never edits the profile database directly."
+}

@@ -14,6 +14,10 @@ For files Steam owns, historical assembly normally uses target depot content; au
 
 NCR does not discover, back up, restore, or migrate Cyberpunk savegames. Steam Cloud behavior is outside its scope. It also excludes Vortex's external profile/load-order database and download archives, plus configuration located outside the selected trees except for `UserSettings.json`.
 
+Opt-in `--safe --sync-vortex` captures a narrow Vortex 2.12.0 profile projection, not that native database or a complete manager backup. Schema 1 snapshots still lack those facts. The new reader supports schemas 1 and 2; NCR 1.0 rejects new schema 2 snapshots. Ordinary file restore does not change profile activation. See [Vortex](vortex.md#profile-metadata-capture) and the offline contract for the manual UI qualification still outstanding.
+
+Opt-in [managed apply](vortex-apply-plan.md) can create/select a new state-named profile offline, with saved status flags and an already matching shared library. Missing/changed instances fail; there is no mod-version reconstruction, portability mapping or save/rule restoration. Existing profiles/library bytes are preserved, while the shared game tree is restored. Combined deploy and a real first-start qualification remain outstanding. New central managed undo can revert later supported profile/mod/deployment/file changes after confirmation and preservation; older schema 2 undo still requires unchanged owned data. See [recovery scope](restore.md#recorded-scope).
+
 If the settings file was absent at backup, live apply leaves the current settings alone. A standalone game copy still runs in the user's normal environment and may use regular saves/settings. Neither file integrity checks nor a successful restore establish savegame compatibility between game patches or mod sets. Keep separate backups before any authorized launch experiment.
 
 ## Paths, storage, and operating systems
@@ -22,6 +26,6 @@ The supported target is Windows Steam with Python 3.11–3.15. Some pure-Python 
 
 Live apply requires all recorded game, staging, and settings paths to match, even if the snapshot did not contain settings. There is no live relocation/migration command. A copied snapshot can be structurally verified in another store, but that does not make its live targets portable. Standalone output is an independent game tree and does not rewrite embedded Vortex metadata. Use it for inspection without promising a portable mod-manager setup.
 
-Recovery journals and sibling workspaces contain absolute target/store references. Keep them together and finish or undo a restore before moving storage or changing versions. The legacy compatibility details are in [state-schema.md](state-schema.md).
+Central recovery inventories/journals and small target pointers contain absolute target/store references; older formats also retain target-local payload workspaces. Keep them together and finish or undo a restore before moving storage or changing versions. The legacy compatibility details are in [state-schema.md](state-schema.md).
 
 Symbolic links, junctions, unsafe Windows path aliases, and case collisions are rejected. Hardlink restoration needs same-volume targets and filesystem support; NTFS is the documented target. NCR stores full copies of game and staging payloads rather than a deduplicated archive. Storage accounting and failure boundaries are in [safety.md](safety.md).

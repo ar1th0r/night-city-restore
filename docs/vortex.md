@@ -1,6 +1,14 @@
 # Vortex integration boundary
 
-This describes NCR's implemented file-based integration, not a Vortex API or a guarantee about all Vortex releases. Sources: `deployed_links`, `save_locked`, `compare_tree`, and `apply_live` in [ncr.py](../ncr.py). On-disk metadata is specified in [state-schema.md](state-schema.md).
+NCR captures game/staging file evidence and optionally persistent profile metadata. The offline provider never starts Vortex or calls its CLI. Source: [ncr.py](../ncr.py), [capture.py](../ncr-vortex/capture.py) and [database.py](../ncr-vortex/database.py). On-disk contracts belong in [state-schema.md](state-schema.md).
+
+## Profile metadata capture
+
+`--safe --sync-vortex` reads a checked copy of the closed Vortex 2.12 database, selects a Cyberpunk profile, joins manager records and raw activation flags, validates paths, and writes component format 2. Existing states remain readable. Node and classic-level 3.0.0 are optional feature dependencies; no extension is needed for capture.
+
+The [offline adapter contract](vortex-offline.md) owns source-code evidence, runtime selection, read leases, limits, separate status-changing commands, full backups and pending-write recovery. [README](../README.md#capture-vortex-profile-metadata) owns setup/examples, and [TESTS.md](../TESTS.md) owns manual qualification. The earlier automatic-start bridge remains research history and is not the capture provider.
+
+Separate `ncr-vortex` commands can edit selected-profile persistent flags in a backed-up batch. Without `--deploy` they do not deploy files, activate a different profile or implement `ncr --apply --sync-vortex`. Explicit `deploy`/`--deploy` now delegates whole-profile deployment to a separate [native extension/coordinator](vortex-deploy.md). Direct writes bypass native hooks/dependency checks. See the offline contract before changing that boundary.
 
 ## Capturing deployments
 
@@ -14,7 +22,7 @@ For a row, the game path is the manifest directory plus optional `target` plus `
 
 A deployment becomes a recorded link only when both inventory entries exist and `os.path.samefile` confirms that game and staging refer to the same file. A matching filename or checksum alone is insufficient. Other deployment rows generate a warning and mark the destination as loose; only files actually present can be captured. Staging-only mods remain in the staging snapshot and are not newly deployed by NCR.
 
-Both trees are copied into independent snapshot payloads. Captured link pairs must have identical file records. NCR checks the source inventories and manifest bytes indirectly through the ordinary source fingerprints/copies; it does not coordinate a Vortex database transaction. Close Vortex as required by the process guard.
+Both trees are copied into independent snapshot payloads. Captured link pairs must have identical file records. NCR checks the source inventories and manifest bytes indirectly through the ordinary source fingerprints/copies; it does not coordinate a Vortex database transaction. Keep Vortex closed as required by the process guard.
 
 ## Restoring deployments
 
@@ -22,10 +30,12 @@ Live apply prepares staging first, then game hardlinks to the appropriate prepar
 
 Standalone `--output-game` copies game payloads independently of staging. It does not relocate Vortex deployment metadata or reconnect Vortex to that directory. Treat it as a file inspection/game-copy workflow, not a portable Vortex profile.
 
-NCR restores captured deployment files as file content. It does not read/write Vortex profiles, load order state, conflict rules, download archives, or the Vortex application database. A later **Deploy Mods** uses Vortex's current state and may change restored files. Do not promise that restoring files restores Vortex's full understanding of the setup.
+NCR restores captured deployment files as file content. Optional capture reads a narrow profile projection; ordinary apply does not write manager metadata. Opt-in [managed apply](vortex-apply-plan.md) creates a new state-named profile with saved flags and selects it offline, requiring an already matching shared mod library. It preserves staging and existing profiles/manager records. Neither mode restores load order, conflict rules, archives or the complete database. A later **Deploy Mods** uses Vortex's current state and may change restored files; startup with autodeploy is not a passive check.
+
+Managed matching distinguishes package bytes from the known root-level deployment-manifest backups. Current `vortex.deployment.[TYPE.]json`/`msgpack` files or their absence are retained; their captured copies still undergo snapshot integrity checking. Names inside mod directories, manager-owned paths and recorded hardlink sources remain strict. Unknown root files, including the staging ownership marker, must still match. The [managed contract](vortex-apply-plan.md#strict-preflight-and-shared-library) owns exact classification and its source evidence. Ordinary file-only staging reconciliation is unchanged.
 
 ## Validation for changes
 
-Use the synthetic deployment fixtures in [test_ncr.py](../test_ncr.py), not a live staging directory. The [central regression index](testing.md#fixture-safety-and-coverage) owns the concrete test names for hardlink/copy semantics, staging integrity, and restore/undo coverage. Verify restored bytes and actual file identity, including independent loose files and standalone copies.
+Use the synthetic deployment fixtures in [test_ncr.py](../test_ncr.py), not a live staging directory. The [central regression index](testing.md#coverage-and-prerequisites) identifies the owning suites for hardlink/copy semantics, staging integrity, and restore/undo coverage. Verify restored bytes and actual file identity, including independent loose files and standalone copies.
 
 For altered manifest parsing, additionally exercise malformed paths/rows, duplicate targets, and missing source/target files as relevant; existing tests do not establish exhaustive Vortex-format coverage. Follow [testing.md](testing.md) for safe execution and [compatibility.md](compatibility.md) for mod limits.

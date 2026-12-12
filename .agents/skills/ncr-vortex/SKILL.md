@@ -1,14 +1,14 @@
 ---
 name: ncr-vortex
-description: "Change or diagnose Night City Restore handling of Vortex deployment manifests, staging files, hardlink reconstruction, and loose-file semantics. Applies to file deployment integration, not Vortex profile or load-order management."
+description: "Change or diagnose NCR's Vortex offline database/profile integration, staging and deployment manifests, hardlink reconstruction, or explicit native deployment. Use ncr-state for the persisted recovery contract."
 ---
 
 # NCR Vortex workflow
 
-Read [Vortex integration](../../../docs/vortex.md) and the affected code in `deployed_links`, `save_locked`, `compare_tree`, and `apply_live`. Consult [compatibility](../../../docs/compatibility.md) when a request assumes complete mod-manager state or historical mod compatibility.
+Read [Vortex integration](../../../docs/vortex.md), then only the affected contract: [offline database](../../../docs/vortex-offline.md), [managed apply](../../../docs/vortex-apply-plan.md), or [native deployment](../../../docs/vortex-deploy.md). Locate code through [architecture](../../../docs/architecture.md). Consult [compatibility](../../../docs/compatibility.md) for historical mod or full-manager assumptions.
 
-1. Reproduce with a synthetic game/staging tree and deployment JSON using the existing test fixture. Identify whether the case is an observed hardlink, an independent deployed copy, a missing deployment entry, a manual file, or a staging-only mod.
+1. Establish whether the case concerns package files, saved profile intent, native records or actual deployment. Reproduce with the owning synthetic tree/database/host fixture. Check current Vortex 2.12 source evidence before assuming new schema/API behavior; package reconstruction and full snapshot rules/load-order remain proposed.
 2. Preserve safe manifest path matching and duplicate-destination rejection. Record links only from actual file identity; equal hashes alone must not create deployment links. Keep snapshot payloads independent of live staging.
-3. For restore changes, read [safety](../../../docs/safety.md). Check staging-before-game preparation, same-volume link requirements, independence of loose files, standalone output, and undo. For serialized link-map changes, consult the relevant [state contract](../../../docs/state-schema.md).
-4. Run affected hardlink/copy/integrity/recovery tests listed in [testing](../../../docs/testing.md), then the full suite. Assert `samefile` relationships as well as restored bytes. Keep all mutations in temporary fixtures; never redeploy a user's Vortex profile for validation.
-5. Update the Vortex reference for observable behavior. Describe unsupported metadata/profile behavior as a limit. Do not invent Vortex internals, public API support, or compatibility guarantees from the deployment samples.
+3. Before mutations, read [safety](../../../docs/safety.md). Preserve source leases, backups, native pending/commit checks and other profiles/games. Offline operations never start Vortex; explicit deploy must release database handles first and use the native whole-profile engine. For restore/schema changes use `ncr-state`; retain same-volume link checks, loose-file independence and standalone behavior.
+4. Run affected native-DB, managed-apply, deployment or file tests from [testing](../../../docs/testing.md), then the full suite for behavior changes. Check logical records, unaffected scopes and recovery, plus bytes/`samefile` where relevant. Skipped native tests are not qualification. Never open/deploy a real profile as an automatic validation step.
+5. Update the owning contract for observable behavior. Keep implemented limits distinct from the latest product requirement. Do not infer native deployment from enabled flags/`needToDeploy`, or full metadata restoration from file samples. Report unqualified startup/hooks/version behavior explicitly.

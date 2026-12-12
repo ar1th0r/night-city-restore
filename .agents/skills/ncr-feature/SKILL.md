@@ -1,6 +1,6 @@
 ---
 name: ncr-feature
-description: "Implement Night City Restore CLI features and bug fixes spanning orchestration, Steam depot assembly, or packaging. Use ncr-state for persisted-format or recovery-contract work and ncr-vortex for deployment-specific work."
+description: "Implement Night City Restore CLI features and bug fixes spanning orchestration, Steam depot assembly, or packaging. Use ncr-state for persisted-format/recovery work and ncr-vortex for Vortex database/profile/deployment integration."
 ---
 
 # NCR feature workflow

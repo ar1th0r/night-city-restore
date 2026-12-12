@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from ncr_files import absolute, read_json
+from night_city_restore.core.files import absolute, read_json
 
 
 def install_root():

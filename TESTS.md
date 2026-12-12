@@ -1,6 +1,6 @@
 # NCR and ncr-vortex validation
 
-Current command reference: [ncr-vortex](ncr-vortex/README.md). Technical write/recovery contract: [offline adapter](docs/vortex-offline.md). Complete private dependency preparation: [setup](docs/setup.md).
+Current command reference: [ncr-vortex](docs/vortex-cli.md). Technical write/recovery contract: [offline adapter](docs/vortex-offline.md). Complete private dependency preparation: [setup](docs/setup.md).
 
 ## Automated checks
 

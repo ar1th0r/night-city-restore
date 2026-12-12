@@ -12,9 +12,9 @@ from unittest.mock import patch
 import ncr
 import ncr_restore as central
 from ncr_vortex import database as db
-import test_ncr as fixtures
-import test_ncr_vortex_db as native
-import test_ncr_vortex_apply as managed_fixtures
+from tests import test_ncr as fixtures
+from tests import test_ncr_vortex_db as native
+from tests import test_ncr_vortex_apply as managed_fixtures
 
 
 @unittest.skipUnless(native.AVAILABLE, "Windows, Node and existing classic-level@3.0.0 runtime required")

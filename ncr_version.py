@@ -1,3 +1,8 @@
-"""Single source of truth for the NCR release version."""
+"""Compatibility adapter for night_city_restore.version."""
 
-__version__ = "1.0.0"
+import sys
+from _ncr_source import load
+
+_module = load("night_city_restore.version")
+
+sys.modules[__name__] = _module

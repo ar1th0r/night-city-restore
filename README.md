@@ -121,7 +121,7 @@ Older states remain readable. If no profile metadata was captured, the view expl
 
 ### Standalone Vortex CLI
 
-`ncr-vortex` is a separate offline database CLI for inspection and controlled tests. Start with `list-profiles` and the read-only mod lists. The [complete command reference and test order](ncr-vortex/README.md) describes all commands/options, atomic status changes, backups, full-database restore and optional native deployment. From a checkout use `.\ncr-vortex.cmd`.
+`ncr-vortex` is a separate offline database CLI for inspection and controlled tests. Start with `list-profiles` and the read-only mod lists. The [complete command reference and test order](docs/vortex-cli.md) describes all commands/options, atomic status changes, backups, full-database restore and optional native deployment. From a checkout use `.\ncr-vortex.cmd`.
 
 Many users enable autodeploy: a later Vortex start/profile selection can immediately deploy files. Treat that as a separate deployment-capable action, not a passive UI check. Managed snapshot/profile integration currently supports the offline slice above. Explicit standalone deployment is available through the optional deploy extension; basic standalone/Autoloot live qualification and one [format 3 reconstruction/deploy/undo trial](TESTS.md#format-3-reconstruction-live-checkpoint-2026-12-12) have passed; broader qualification remains open. The abandoned startup implementation is preserved in the [archive](archive/README.md), outside active runtime.
 

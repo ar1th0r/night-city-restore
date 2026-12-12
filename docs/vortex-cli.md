@@ -4,7 +4,7 @@ Standalone CLI for the offline Vortex 2.12 database adapter and explicit native 
 
 ## Run
 
-From a checkout, use `.\ncr-vortex.cmd`, or `python -B ncr-vortex`. After [private setup](../docs/setup.md), use `ncr-vortex` from a new PowerShell. Internally the installed Python package is `ncr_vortex`, since Python import identifiers cannot contain hyphens.
+From a checkout, use `.\ncr-vortex.cmd`, or `python -B ncr-vortex`. After [private setup](setup.md), use `ncr-vortex` from a new PowerShell. Internally the installed Python package is `ncr_vortex`, since Python import identifiers cannot contain hyphens.
 
 Vortex must be fully closed for database operations; explicit deployment uses a running host. Python 3.11–3.15, Windows x64, Vortex 2.12.0 and the prepared Node/classic-level runtime are required. Help/version do not open a database or require that runtime. `deploy`/`deploy-status`/`install-extension` do not require external Node/classic-level. All successful data output is JSON; diagnostics and backup IDs go to stderr. Profile/mod arguments are exact IDs from the list output, not display names. Quote IDs containing spaces.
 
@@ -63,9 +63,9 @@ ncr-vortex --vortex-data 'D:\SyntheticVortex' --vortex-backups 'D:\NCR-TestBacku
 3. Keep write/failure/restore trials on synthetic data until a separate working-installation trial is explicitly chosen. The complete validation matrix is in [TESTS.md](../TESTS.md).
 4. Treat a subsequent Vortex start/profile selection as potentially **deploying immediately**, because autodeploy is common. It is not a passive UI check. Decide that trial separately with game/staging backups and expected deployment effects; ordinary database commands never start it or toggle automation settings; only explicit `deploy`/`--deploy` may open Vortex.
 
-Exit codes: 0 success, 1 handled data/filesystem/helper error, 2 CLI misuse, 130 cancellation. Preserve pending records/backups after an interrupted write; [offline safety/recovery](../docs/vortex-offline.md#write-safety-backups-and-recovery) owns the exact recovery contract. NCR's file-only `--undo` is not database recovery.
+Exit codes: 0 success, 1 handled data/filesystem/helper error, 2 CLI misuse, 130 cancellation. Preserve pending records/backups after an interrupted write; [offline safety/recovery](vortex-offline.md#write-safety-backups-and-recovery) owns the exact recovery contract. NCR's file-only `--undo` is not database recovery.
 
-The earlier automatic-start capture bridge is preserved in the [archive](../archive/README.md) and is absent from the runtime package. The new deploy-only extension is a separate, optional runtime component. Profile creation/selection is now available through core [offline managed apply](../docs/vortex-apply-plan.md), with strict matching and compound recovery. The standalone CLI does not create profiles. Combined managed deployment remains future work.
+The earlier automatic-start capture bridge is preserved in the [archive](../archive/README.md) and is absent from the runtime package. The new deploy-only extension is a separate, optional runtime component. Profile creation/selection is now available through core [offline managed apply](vortex-apply-plan.md), with strict matching and compound recovery. The standalone CLI does not create profiles. Combined managed deployment remains future work.
 
 ## Explicit native deployment
 
@@ -88,4 +88,4 @@ Then use a profile that was last active in Vortex:
 
 `enable`/`disable`/`set-mods` first perform their existing backed-up offline write with Vortex closed. They close the database before the optional deploy phase. There is no prompt; omitting `--deploy` preserves the offline workflow. `list-mods` stays read-only and has no deployment flag. Native deployment affects the entire selected profile, including removal of disabled mods; it is not restricted to the edited IDs. A different active profile fails rather than being selected implicitly. Vortex opens visibly if needed and remains open afterward; subsequent offline commands require closing it again.
 
-The native callback and cleared pending flag qualify CLI completion, not actual game loading or an independent file hash/hardlink audit. A timeout may mean Vortex is waiting for input or still working; do not retry blindly. If flags were saved but deployment failed, output retains the database backup/result and reports that separate failure without automatic rollback. [Native deployment safety/recovery](../docs/vortex-deploy.md) owns the protocol, scopes and `deploy-status --clear` recovery limits. Basic standalone and Autoloot enable/disable live trials passed on the observed Vortex 2.12 installation; broader qualification remains open.
+The native callback and cleared pending flag qualify CLI completion, not actual game loading or an independent file hash/hardlink audit. A timeout may mean Vortex is waiting for input or still working; do not retry blindly. If flags were saved but deployment failed, output retains the database backup/result and reports that separate failure without automatic rollback. [Native deployment safety/recovery](vortex-deploy.md) owns the protocol, scopes and `deploy-status --clear` recovery limits. Basic standalone and Autoloot enable/disable live trials passed on the observed Vortex 2.12 installation; broader qualification remains open.

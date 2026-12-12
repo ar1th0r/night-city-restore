@@ -281,7 +281,7 @@ class NightCityRestoreTests(unittest.TestCase):
             [sys.executable, "-B", "-c", command, "--steam", str(self.steam),
              "--staging", str(self.stage), "--settings", str(self.settings),
              "--store", str(self.store), *map(str, args)],
-            cwd=Path(cb.__file__).parent, capture_output=True, encoding="utf-8", errors="replace",
+            cwd=Path(__file__).resolve().parents[1], capture_output=True, encoding="utf-8", errors="replace",
             env={**os.environ, "PYTHONUTF8": "1"},
         )
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
@@ -365,7 +365,7 @@ class NightCityRestoreTests(unittest.TestCase):
             if command[0] == "cmd" and os.name != "nt":
                 continue
             with self.subTest(command=command):
-                result = subprocess.run([*command, "--version"], cwd=Path(cb.__file__).parent,
+                result = subprocess.run([*command, "--version"], cwd=Path(__file__).resolve().parents[1],
                                         capture_output=True, text=True, check=True)
                 self.assertEqual(result.stdout.strip(), f"ncr {__version__}")
         self.assertIn("usage: ncr ", self.cli("--help"))

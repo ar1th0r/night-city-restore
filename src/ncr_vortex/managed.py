@@ -6,8 +6,8 @@ from contextlib import ExitStack
 from pathlib import Path
 from uuid import uuid4
 
-from ncr_files import absolute, disjoint, exists, lock, path_key, read_json, relative, tree
-from ncr_snapshot import STATE_ID, validate_record, verify_file
+from night_city_restore.core.files import absolute, disjoint, exists, lock, path_key, read_json, relative, tree
+from night_city_restore.core.snapshot import STATE_ID, validate_record, verify_file
 from .capture import source_roots
 from .database import Offline, inventory, lease, private, publish, copy_database, content_records
 
@@ -310,7 +310,7 @@ class Managed:
         root = directory / "vortex"
         private(root)
         records = inventory(self.provider.database)
-        from ncr_files import capacity
+        from night_city_restore.core.files import capacity
         capacity([(root, sum(row["size"] for row in records.values()))])
         copy_database(self.provider.database, root / "state.v2", records)
         publish(root / "database.json", {"schema": 1, "source": str(self.provider.database),

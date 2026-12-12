@@ -1,6 +1,6 @@
 # CLI contract
 
-User examples and default path tables are maintained in the [README](../README.md). This reference describes argument semantics from `parser` and `main` in [ncr.py](../ncr.py). Use `python -B -m ncr --help` from a checkout; option abbreviation is disabled.
+User examples and default path tables are maintained in the [README](../README.md). This reference describes argument semantics from `parser` and `main` in [cli.py](../src/night_city_restore/cli.py). Use `python -B -m ncr --help` from a checkout; option abbreviation is disabled.
 
 ## Actions
 

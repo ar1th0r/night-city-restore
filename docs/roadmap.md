@@ -13,7 +13,7 @@ Read current contracts in [architecture](architecture.md), [state schema](state-
 | Snapshot state | Ordinary schema 1 plus opt-in schema 2 profile component; both remain readable. | Complete semantic inventory, dependency graph, saves and health report remain open. See [state schema](state-schema.md). |
 | Restore | Live apply records a complete scoped before-inventory and central original contents, reusing identical saved bytes. New schema 3 undo reconciles that scope after later file/mod/deployment edits with confirmation and current-data preservation. Standalone output copies only the game tree. | No general component-selection policy or portable live restore. Managed apply creates/selects a new profile with legacy matching or format 3 reconstruction; combined deploy remains future work. Existing journals retain older limits. See the [restore contract](restore.md). |
 | Vortex | Deployment manifests identify actual hardlinks; opt-in capture reads selected-profile flags and registry records from a closed 2.12.0 database copy. | Capture never starts Vortex. Backed-up offline status edits and managed file/profile apply with format 3 reconstruction exist; one [live reconstruction/deploy/undo trial](../TESTS.md#format-3-reconstruction-live-checkpoint-2026-12-12) passed, including final UI checks. Broader startup/purge compatibility, combined deploy, complete load order and cross-version guarantees remain open. |
-| Historical builds | Exact Steam content can be assembled with the current mod overlay, current staging library, and current settings. | No earlier mod-version selection or automatic compatibility resolution. See `historical_files` in [ncr_depots.py](../ncr_depots.py). |
+| Historical builds | Exact Steam content can be assembled with the current mod overlay, current staging library, and current settings. | No earlier mod-version selection or automatic compatibility resolution. See `historical_files` in [depots.py](../src/night_city_restore/steam/depots.py). |
 | Integrity and diagnostics | `--verify` hashes recorded snapshot payloads; optional Steam sync checks depot content. | Integrity is not functional health, compatibility, successful loading, or entitlement validation for a different PC. |
 | Portability and saves | Snapshots can be copied as directories and verified elsewhere; live apply requires recorded paths. | Standalone output is not complete migration. Saves and Cloud synchronization are outside current scope. |
 
@@ -32,14 +32,16 @@ Existing round-trip, independent-copy, historical-assembly, and recovery evidenc
 
 ## Near-term priorities: 2026-12-12
 
-The maintainer wants the existing profile-management/central-undo PR closed out, followed by separate structure and measured-performance PRs before the next release. PR #1 was merged as the integration baseline; the separate reconstruction branch implements qualified format 3 package restoration. Native lifecycle qualification remains open. Final PR scope and release version remain product decisions. Git completion follows the standing authorization and current task limits in [AGENTS.md](../AGENTS.md#autonomy-and-authorization). Merges into `main` always require the maintainer's explicit approval after validation of the exact PR head; routine commits, pushes and PR preparation do not require repeated approval. [Architecture's continuation checkpoint](architecture.md#continuation-checkpoint-2026-12-12) is the new-chat entry point; [testing](testing.md#git-and-remote-validation-checkpoint-2026-12-12) records the verified branch/CI state.
+PRs #1 and #2 are merged, including the bounded live reconstruction/deploy/undo checkpoint. The latest maintainer request prioritizes source/test organization and an organized user store; the [proposal below](#source-and-store-reorganization-proposal-2026-12-12) owns recommended boundaries and sequence. A short synthetic performance baseline remains useful before moving code, but broad optimization is not a prerequisite for this cleanup. Broader native lifecycle qualification and release/version choices remain open. Git completion follows the standing authorization and current task limits in [AGENTS.md](../AGENTS.md#autonomy-and-authorization). Merges into `main` require explicit approval after exact-head validation. [Architecture's checkpoint](architecture.md#continuation-checkpoint-2026-12-12) is the new-chat entry point; [testing](testing.md#merged-main-and-reorganization-handover-2026-12-12) records the merged baseline and CI.
 
 | Work / status | Next bounded outcome |
 | --- | --- |
 | Integration PR #1: merged after green CI | Merge commit ea029aa includes the reviewed documentation and source baseline. Keep its remaining native/manual limits explicit; no release was made. |
-| V1 package reconstruction: implemented in separate feature branch | Format 3 restores fully captured installed packages with isolated identities, saved registration and mapped references; 152 synthetic tests pass including undo back to newer packages or absence. The [bounded live checkpoint](../TESTS.md#format-3-reconstruction-live-checkpoint-2026-12-12) passed native startup/deploy and central undo, including final UI checks. Review the feature PR; broader lifecycle/purge and release qualification remain open. Earlier formats retain strict matching; collections and arbitrary hooks remain unsupported. See [reconstruction contract](vortex-apply-plan.md#package-reconstruction-2026-12-12). |
+| V1 package reconstruction: PR #2 merged | Main merge a627086 includes isolated format 3 reconstruction and anonymized live qualification. Five Windows/Python versions passed 152 tests each without skips. The [live checkpoint](../TESTS.md#format-3-reconstruction-live-checkpoint-2026-12-12) passed first-start/native deploy and central undo including final UI checks. Broader lifecycle/purge and release qualification remain open; earlier metadata formats remain strict. |
 | Performance baseline: proposed before structure changes | Measure save, dry-run/apply, complete original-inventory recording and undo separately: wall time, hashed/read/copied bytes, scan counts and native-helper work. Use representative unchanged, one-mod and larger-change synthetic workloads, documenting cache/device conditions. No current measurement establishes the bottleneck. |
-| Source structure/refactor PR: requested direction, not implemented | Group core code, Vortex code and tests coherently; choose final paths in a plan. Preserve `ncr`/`ncr-vortex`, source checkout and installed imports, package resources, schemas and behavior. Update tests/docs/build declarations together. Moving user-store data is a separate migration, not part of this source-only cleanup. |
+| Source structure/refactor PR: next recommended implementation | Apply the [source-layout proposal](#source-and-store-reorganization-proposal-2026-12-12) with preserved commands/import compatibility, resources, schemas and behavior. Keep the existing test cases and validate discovery/packaging across all five Python versions. Do not combine with user-store changes. |
+| Store layout PR: requested priority, separate implementation | Add central path resolution and new structured writes with legacy reads, coordinated offline/native channel compatibility and explicit override semantics. Do not automatically relocate old restore points or change actual Vortex roots. |
+| Supported cleanup/retention: proposed follow-up | Retire selected states/restore points and owned target-local references together, with preview, pending/newest guards and truthful unique-storage reporting. The private one-off cleanup is not a public command or general solution. |
 | Performance PR: proposed | Use the baseline to reduce redundant safe reads/hashes and repeated metadata/helper work. Existing copy helpers already hash during copying, and scans already deduplicate hardlink identities within one scan. Investigate reuse across unchanged phases and bounded concurrency without weakening stability/integrity boundaries. Consider native code only for a measured CPU bottleneck; no C rewrite or speed multiplier is approved. |
 | Release: pending | Complete the chosen scope and qualification, document automation's `--yes` requirement, select a version, and request release authorization. No new version, merge, tag or release has been authorized by this handover. |
 
@@ -52,6 +54,99 @@ The maintainer wants the existing profile-management/central-undo PR closed out,
 Keep later health, saves, fresh-mode and portability work below as a backlog, rather than bundling it into the current PR or the behavior-preserving refactor.
 
 Other storefronts and cross-platform support are distant research, not a current commitment; the supported target remains Windows Steam. The proposed fresh/vanilla mode's final command name and exclusions remain undecided.
+
+### Source and store reorganization proposal: 2026-12-12
+
+**Requested outcome:** keep the `ncr` and `ncr-vortex` commands, group application code by ownership, put active tests under one folder, and organize NCR-owned user data into `states/`, `restore/`, `vortex/` and `tools/`. The maintainer delegates routine architecture choices. This section is a recommendation for the next implementation assignment, not an implemented layout or authorization to mutate a real store now.
+
+**Source-only follow-up:** PR A is implemented on `codex/source-test-layout`, with the [validation record](testing.md#source-refactor-validation-2026-12-12) owning baseline and test/package evidence. The layout below remains the original proposal; legacy import adapters stay at the root and are explicitly packaged, while implementation and active tests have moved. The standalone Vortex command reference now lives in [vortex-cli.md](vortex-cli.md). PR B (store paths/migration), cleanup and optimization remain unimplemented and outside this refactor.
+
+#### Recommended sequence
+
+1. Establish a small reproducible synthetic baseline for save, preview/apply, original-recording and undo. Record phase time, fixture size/cache conditions and copied/hashed work where observable. Preserve the current tests and timing evidence; do not turn this into an optimization project before moving files.
+2. **PR A, source/tests only:** move implementation and active tests, update imports/resources/build/CI/docs together, retain compatibility launchers and verify unchanged behavior. Leave all persisted paths/formats and the installed runtime location unchanged.
+3. **PR B, store paths only:** implement the central layout policy, new structured writes and legacy readers. Cover legacy/structured ambiguity, pending/newest recovery and Python/extension coordination. Leave source module moves out of this PR.
+4. **Later bounded work:** supported cleanup/archive/retention and measured optimization. Storage reporting should separate retained originals, reused content and reclaimable estimates; never promise Explorer's logical total as freed bytes. Main approval and any release remain separate gates.
+
+This isolates import/packaging failures from recovery-path failures. No C rewrite, extra runtime dependency, new test framework or broad behavior rewrite is needed for either organization PR.
+
+#### Proposed source tree
+
+```text
+src/
+  night_city_restore/
+    cli.py, version.py
+    core/                 # snapshots, metadata, files, recovery, process guards
+    steam/                # installed plans, depot assembly, login/download flow
+    setup/                # private installation and PATH helpers
+  ncr_vortex/             # preserve the installed package name
+    cli.py, capture.py, database.py, managed.py, reconstruct.py, deploy.py, ...
+    resources/            # offline helper, pinned npm/Node metadata
+    extension/            # production deploy extension only
+  <required compatibility modules>
+tests/
+  <existing Python test modules, initially moved without splitting cases>
+  vortex/test-core.cjs
+  fixtures/               # only when extracting genuinely shared fixtures
+docs/
+archive/                  # retired research stays archived, not active tests
+```
+
+Use the [PyPA src-layout guidance](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/) to keep source and installed-package checks distinct. The internal `night_city_restore` name avoids a `src/ncr` package competing with the existing root `ncr.py` launcher. Keep the existing `ncr_vortex` import package rather than introducing a third adapter alias. Root source launchers may remain tiny compatibility adapters; implementation belongs under `src/`. The existing `ncr-setup`/`setup.cmd` setup workflow is not silently removed merely because the ordinary user commands are `ncr` and `ncr-vortex`.
+
+| Current owner | Proposed implementation owner |
+| --- | --- |
+| `ncr.py` | `night_city_restore.cli`; separate orchestration from domain logic only where necessary for the move |
+| `ncr_files`, `ncr_snapshot`, `ncr_mods`, `ncr_restore`, `ncr_recovery`, `ncr_processes` | Corresponding `night_city_restore.core` modules; persisted mod metadata stays with snapshot contracts, native Vortex storage with the adapter |
+| `ncr_steam`, `ncr_depots`, `ncr_depot_login` | `night_city_restore.steam` modules |
+| `ncr_install`, `ncr_setup`, `ncr_version` | `night_city_restore.setup` / `night_city_restore.version`, with the required old entry/import adapters |
+| `ncr-vortex/` production package | `src/ncr_vortex/`, including its packaged resources/extension |
+| Root `test_ncr*.py`, extension `test-core.cjs` | `tests/`, with cross-test imports and subprocess paths updated explicitly |
+
+Inventory documented source/module commands and installed imports before deleting old files. Preserve `python -m ncr`, `python -m ncr_vortex`, the `.cmd` launchers and currently supported direct source launchers through minimal adapters. Compatibility must forward to one implementation, not maintain duplicate logic. Replace the custom loader only after normal imports work for source and wheel installs; do not create a new unbounded import hook. Avoid persistent global `PYTHONPATH` changes or a global install to make checkout tests pass.
+
+Seven Python test modules currently sit at the root and cross-import fixtures; the Node test lives under the production extension. Preserve all 152 discovered tests and the wrapped Node-controller cases while moving them. Use regular test packages/explicit discovery consistent with [unittest discovery](https://docs.python.org/3/library/unittest.html#test-discovery) across Python 3.11-3.15. Audit mocks such as `patch("ncr_vortex...")` and `ncr` globals against the new ownership so tests still patch the actual execution path. Test subprocesses currently derive working directories/archive/resource locations from `__file__`; moving those files requires deliberate updates.
+
+Packaging acceptance includes `pyproject.toml` module/package maps, dynamic version, console scripts, `MANIFEST.in`, the public-file allowlist, CI npm resource paths, source/sdist links, and setup's installed launchers. Both wheel and sdist must include the production JS/npm/Node files; tests remain source-only in the wheel policy. Test installed imports/help/version from outside the checkout so root wrappers cannot hide missing packaged modules. Use disposable environments/builds; no real user installation changes.
+
+#### Proposed default user-data tree
+
+```text
+NightCityRestore/
+  states/
+    state-.../
+  restore/
+    restore-.../
+      <journal, inventory, originals, reused, undo attempts>
+      vortex/             # this operation's native before-image stays here
+  vortex/
+    backups/              # standalone offline backups and coordination
+    deploy/               # native request/result channel and coordination
+  tools/                  # managed NCR, private Node/classic-level runtime
+  cache/steam/            # optional fifth area for historical depot downloads
+```
+
+The first four areas match the maintainer's requested organization. `cache/steam/` is an additional recommendation because historical assembly currently writes a root-level `downloads/` tree; otherwise that path would recreate root clutter. It is an NCR-owned download cache, not Steam's real library/depotcache. Do not relabel backups or recovery originals as disposable cache. Do not revive the abandoned startup-capture sessions under the new Vortex directory.
+
+Two ownership exceptions are intentional: keep a restore's native backup under that restore point, and runtime dependencies under `tools`. Moving those into the shared Vortex folder would split recovery/installation units. The actual Vortex user-data directory, real staging, game paths, saves and profile files remain outside this organization change.
+
+#### Path and compatibility policy for PR B
+
+- Introduce one small path-policy module/value object; callers request snapshot, restore, cache or coordination locations rather than joining layout strings independently. Avoid a storage service/framework or a new database for this.
+- Keep `--store` meaning the snapshot-store root. New default writes use `states/state-ID` and `restore/restore-ID`; do not ask users to point `--store` directly at `states`. State IDs, embedded filenames and schemas remain unchanged.
+- Readers must recognize flat schema 1/2 snapshots, old root-level restore JSONs, current flat central points and the proposed structured locations. If an ID exists in multiple supported locations, fail as ambiguous instead of silently choosing one. Snapshot pinning/reuse and journal discovery must use the same resolved owner.
+- Do not automatically move existing restore points. Journals, native records and target-local pointers contain absolute paths; renaming only the parent folder can strand recovery. Old points can remain in their original supported locations. Any later migration needs its own closed-client, resumable/reference-update design and explicit real-data authorization.
+- Preserve existing explicit game/staging/settings/backup/runtime/Node/executable overrides. A custom snapshot `--store` must not silently relocate per-user tools or split global Vortex coordination, since two snapshot stores can act on the same live database/targets. Distinguish snapshot-store paths from per-user shared runtime/coordination paths.
+- The Python default channel in `ncr-vortex/deploy.py` and the extension's channel in `ncr-vortex/extension/index.js` both currently point at `NightCityRestore/vortex-deploy`. Change/discover them together. Old/new coordination roots, locks and pending records must not permit parallel writers. Require closed Vortex and an explicitly controlled transition, with a matching extension; do not publish independent requests to both channels or replay an unresolved request.
+- The default standalone backup root in `ncr-vortex/database.py` and deploy's shared pending check must resolve identically. Detect outstanding work in old locations before new writes; do not strand backups, weaken pending/owner checks or silently install/replace the user's extension.
+- Keep snapshot schemas 1/2, component formats 1/2/3 and legacy/central journal contracts intact. Folder organization alone does not justify a persisted-format migration or breaking older undo readers.
+- Small target-local coordination references remain necessary for cross-store safety. Most data can be centrally organized, but promising absolutely no NCR metadata outside the store would remove that defense. A future supported retirement operation should remove owned completed references with their history, not ignore dangling references globally.
+
+#### First implementation checks and completion gates
+
+Recheck Git/PR/CI and preserve uncommitted handover edits first. Trace the concrete touchpoints already inspected: `ncr.py` save/apply/default store; `ncr_snapshot.py` snapshot resolution; `ncr_restore.py` recovery roots/pins/pointers; `ncr_recovery.py` both legacy/central journal scans; `ncr_depots.py` downloads; `ncr-vortex/runtime.py` setup discovery; `database.py` backups/pending; Python/extension deploy channels; source launchers/loader; test imports/resource paths and packaging/CI declarations. At implementation time these links/names describe the pre-refactor baseline and must be updated with the move.
+
+For PR A, require equivalent discovered tests without skips on Windows/Python 3.11-3.15, source and installed command compatibility, wheel/sdist/resource checks, and unchanged on-disk semantics. For PR B, add synthetic flat/structured/mixed-root discovery, duplicate IDs, pending old coordination, legacy undo, occupied namespace, actual hardlink reuse and interrupted recovery/reference tests. Run no actual migration, restore, deploy, launch or cleanup as routine validation. Keep code moves, layout changes, performance optimizations and release publication independently reviewable.
 
 ## Proposed sequence and dependencies
 

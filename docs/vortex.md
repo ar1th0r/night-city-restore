@@ -1,6 +1,6 @@
 # Vortex integration boundary
 
-NCR captures game/staging file evidence and optionally persistent profile metadata. The offline provider never starts Vortex or calls its CLI. Source: [ncr.py](../ncr.py), [capture.py](../ncr-vortex/capture.py) and [database.py](../ncr-vortex/database.py). On-disk contracts belong in [state-schema.md](state-schema.md).
+NCR captures game/staging file evidence and optionally persistent profile metadata. The offline provider never starts Vortex or calls its CLI. Source: [cli.py](../src/night_city_restore/cli.py), [capture.py](../src/ncr_vortex/capture.py) and [database.py](../src/ncr_vortex/database.py). On-disk contracts belong in [state-schema.md](state-schema.md).
 
 ## Profile metadata capture
 
@@ -36,6 +36,6 @@ Managed matching distinguishes package bytes from the known root-level deploymen
 
 ## Validation for changes
 
-Use the synthetic deployment fixtures in [test_ncr.py](../test_ncr.py), not a live staging directory. The [central regression index](testing.md#coverage-and-prerequisites) identifies the owning suites for hardlink/copy semantics, staging integrity, and restore/undo coverage. Verify restored bytes and actual file identity, including independent loose files and standalone copies.
+Use the synthetic deployment fixtures in [test_ncr.py](../tests/test_ncr.py), not a live staging directory. The [central regression index](testing.md#coverage-and-prerequisites) identifies the owning suites for hardlink/copy semantics, staging integrity, and restore/undo coverage. Verify restored bytes and actual file identity, including independent loose files and standalone copies.
 
 For altered manifest parsing, additionally exercise malformed paths/rows, duplicate targets, and missing source/target files as relevant; existing tests do not establish exhaustive Vortex-format coverage. Follow [testing.md](testing.md) for safe execution and [compatibility.md](compatibility.md) for mod limits.

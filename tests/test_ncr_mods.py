@@ -17,7 +17,7 @@ from unittest.mock import Mock, patch
 import ncr
 import ncr_mods
 import ncr_vortex
-import test_ncr as fixtures
+from tests import test_ncr as fixtures
 from ncr_snapshot import load_state
 
 
@@ -317,7 +317,7 @@ class MetadataValidationTests(unittest.TestCase):
         result = subprocess.run([sys.executable, "-B", "-c",
                                  "from ncr_vortex_loader import capture_profile; "
                                  "assert callable(capture_profile)"],
-                                cwd=Path(__file__).parent, capture_output=True, text=True)
+                                cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_untrusted_fields_types_paths_and_limits(self):

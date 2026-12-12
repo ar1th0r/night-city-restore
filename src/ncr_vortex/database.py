@@ -16,9 +16,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from ncr_files import absolute, capacity, copy_checked, digest, disjoint, fingerprint, lock, read_json, regular_file
-from ncr_processes import guard_processes
-from ncr_steam import product_version
+from night_city_restore.core.files import absolute, capacity, copy_checked, digest, disjoint, fingerprint, lock, read_json, regular_file
+from night_city_restore.core.processes import guard_processes
+from night_city_restore.steam.plans import product_version
 from .runtime import default_node, default_runtime
 
 BACKUP_ID = re.compile(r"vortex-\d{8}T\d{6}Z-[a-f0-9]{8}")

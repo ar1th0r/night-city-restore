@@ -59,7 +59,7 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual((root / "node/node.exe").read_bytes(), b"synthetic executable bytes")
 
     def test_archived_bridge_manifest_matches_all_preserved_files(self):
-        archive = Path(__file__).parent / "archive/vortex-bridge-2026-12-11.zip"
+        archive = Path(__file__).resolve().parents[1] / "archive/vortex-bridge-2026-12-11.zip"
         with zipfile.ZipFile(archive) as source:
             manifest = json.loads(source.read("ARCHIVE-MANIFEST.json"))
             self.assertIsNone(source.testzip())

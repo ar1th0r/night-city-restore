@@ -30,7 +30,7 @@ jobs:
         run: |
           $ncrRuntime = Join-Path $env:RUNNER_TEMP 'ncr-vortex-runtime'
           New-Item -ItemType Directory -Path $ncrRuntime -Force | Out-Null
-          Copy-Item -LiteralPath 'ncr-vortex/resources/package.json','ncr-vortex/resources/package-lock.json' -Destination $ncrRuntime
+          Copy-Item -LiteralPath 'src/ncr_vortex/resources/package.json','src/ncr_vortex/resources/package-lock.json' -Destination $ncrRuntime
           npm.cmd ci --prefix $ncrRuntime --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "NCR_VORTEX_RUNTIME=$ncrRuntime" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -38,10 +38,13 @@ jobs:
         run: python -B -m unittest -v
       - name: Check Python syntax
         run: python -m compileall -q . .github/scripts
-      - name: Install and check the packaged CLI
+      - name: Build and check distributions outside the checkout
         run: |
-          python -m pip install .
+          python -m pip install build
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $version = python -c "from ncr_version import __version__; print(__version__)"
-          $cli = ncr --version
-          if ($LASTEXITCODE -ne 0 -or $cli -ne "ncr $version") { throw "Unexpected installed CLI version: $cli" }
+          $ncrDist = Join-Path $env:RUNNER_TEMP 'ncr-dist'
+          python -m build --outdir $ncrDist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wheel = (Get-ChildItem $ncrDist -Filter '*.whl').FullName
+          $sdist = (Get-ChildItem $ncrDist -Filter '*.tar.gz').FullName
+          python .github/scripts/check_package.py $wheel $sdist

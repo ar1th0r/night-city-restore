@@ -1,6 +1,6 @@
 # Persisted state and recovery contracts
 
-Source of truth: `save_locked`, `installed_plan`, and `undo_restore` in [ncr.py](../ncr.py), [ncr_snapshot.py](../ncr_snapshot.py), `VersionPlan` in [ncr_steam.py](../ncr_steam.py), and [ncr_recovery.py](../ncr_recovery.py). This documents the implemented format, not a proposed migration.
+Source of truth: `save_locked`, `installed_plan`, and `undo_restore` in [cli.py](../src/night_city_restore/cli.py), [snapshot.py](../src/night_city_restore/core/snapshot.py), `VersionPlan` in [plans.py](../src/night_city_restore/steam/plans.py), and [recovery.py](../src/night_city_restore/core/recovery.py). This documents the implemented format, not a proposed migration.
 
 ## Snapshot layout and schema compatibility
 
@@ -23,7 +23,7 @@ Each `state-*` directory contains `state.json`, `game/`, `staging/`, and optiona
 
 ## Schema 2 profile component
 
-Source: [ncr_mods.py](../ncr_mods.py). Schema 2 requires exactly `components.mods = {path: "mods.json", formatVersion, size, sha256}`. Supported component versions are 1 (earlier owned-session captures), 2 (narrow offline captures) and 3 (offline captures with package registration). New capture writes version 3; old states are not rewritten. The declared and actual versions must match. The regular component file is at most 1 MiB and is always hashed/validated by `load_state`, including before file-only apply. No external reference or optional fallback is accepted. Schema 1 cannot carry `components` or a top-level `mods.json`; absence in a legacy state means unknown profile facts.
+Source: [mods.py](../src/night_city_restore/core/mods.py). Schema 2 requires exactly `components.mods = {path: "mods.json", formatVersion, size, sha256}`. Supported component versions are 1 (earlier owned-session captures), 2 (narrow offline captures) and 3 (offline captures with package registration). New capture writes version 3; old states are not rewritten. The declared and actual versions must match. The regular component file is at most 1 MiB and is always hashed/validated by `load_state`, including before file-only apply. No external reference or optional fallback is accepted. Schema 1 cannot carry `components` or a top-level `mods.json`; absence in a legacy state means unknown profile facts.
 
 | Component field | Contract shared by versions 1, 2 and 3 |
 | --- | --- |
@@ -74,7 +74,7 @@ Legacy journals without `schema` use `.ncrb-<restore-id>` workspaces. Legacy loc
 
 ## Managed recovery journal schema 2
 
-This is the earlier managed format; new applies write schema 3. Source: [managed.py](../ncr-vortex/managed.py) and the legacy branch of `undo_restore`. Snapshot schema and recovery-journal schema are separate formats. Older NCR file-only undo rejects journal schema 2 instead of silently ignoring database effects. Existing schema 1/legacy journals remain readable.
+This is the earlier managed format; new applies write schema 3. Source: [managed.py](../src/ncr_vortex/managed.py) and the legacy branch of `undo_restore`. Snapshot schema and recovery-journal schema are separate formats. Older NCR file-only undo rejects journal schema 2 instead of silently ignoring database effects. Existing schema 1/legacy journals remain readable.
 
 Schema 2 retains `id`, `status` and file `groups`, adds `state` (the exact state ID), and requires `vortex`:
 
@@ -97,7 +97,7 @@ There is no atomic DB/filesystem transaction or signed-journal guarantee. After 
 
 ## Central recovery journal schema 3
 
-Source: [ncr_restore.py](../ncr_restore.py). All new live applies use `STORE/RESTORE_ID/RESTORE_ID.json`, not a flat store journal. Snapshot schema is independent and unchanged. Old formats remain at their original paths; ambiguous old/new journals for one ID fail. Older readers cannot use this format. Operation behavior, content pinning, scope and confirmation belong in [restore.md](restore.md).
+Source: [restore.py](../src/night_city_restore/core/restore.py). All new live applies use `STORE/RESTORE_ID/RESTORE_ID.json`, not a flat store journal. Snapshot schema is independent and unchanged. Old formats remain at their original paths; ambiguous old/new journals for one ID fail. Older readers cannot use this format. Operation behavior, content pinning, scope and confirmation belong in [restore.md](restore.md).
 
 | Field | Contract |
 | --- | --- |

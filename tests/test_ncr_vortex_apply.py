@@ -16,8 +16,8 @@ import ncr_restore as central
 from ncr_files import digest
 from ncr_vortex import database as db
 from ncr_vortex.managed import Managed, profile_name_matches
-import test_ncr as fixtures
-import test_ncr_vortex_db as native
+from tests import test_ncr as fixtures
+from tests import test_ncr_vortex_db as native
 
 
 @unittest.skipUnless(native.AVAILABLE, "Windows, Node and existing classic-level@3.0.0 runtime required")

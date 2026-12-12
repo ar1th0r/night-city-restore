@@ -1,6 +1,6 @@
 # Central restore points and extended undo
 
-New live applies write central recovery-journal schema 3. This covers ordinary file apply and opt-in managed apply. Existing schema 1/2 and legacy journals keep their original undo readers and limitations; no real artifacts are migrated. Snapshot schemas 1/2 and metadata component versions 1/2/3 remain readable. Implementation: [ncr_restore.py](../ncr_restore.py), [managed.py](../ncr-vortex/managed.py), [offline.cjs](../ncr-vortex/resources/offline.cjs). Persisted fields are owned by [state schema](state-schema.md#central-recovery-journal-schema-3).
+New live applies write central recovery-journal schema 3. This covers ordinary file apply and opt-in managed apply. Existing schema 1/2 and legacy journals keep their original undo readers and limitations; no real artifacts are migrated. Snapshot schemas 1/2 and metadata component versions 1/2/3 remain readable. Implementation: [restore.py](../src/night_city_restore/core/restore.py), [managed.py](../src/ncr_vortex/managed.py), [offline.cjs](../src/ncr_vortex/resources/offline.cjs). Persisted fields are owned by [state schema](state-schema.md#central-recovery-journal-schema-3).
 
 ## User workflow
 

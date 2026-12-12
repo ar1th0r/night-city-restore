@@ -121,7 +121,7 @@ class CliDeploymentTests(unittest.TestCase):
 
     @unittest.skipUnless(NODE, "Node required for extension controller tests")
     def test_extension_controller_native_api_contract(self):
-        result = subprocess.run([NODE, "--test", str(native.EXTENSION / "test-core.cjs")],
+        result = subprocess.run([NODE, "--test", str(Path(__file__).parent / "vortex/test-core.cjs")],
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

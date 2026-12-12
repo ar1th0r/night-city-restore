@@ -16,7 +16,7 @@ import ncr
 import ncr_mods
 import ncr_vortex
 from ncr_vortex import database as db
-import test_ncr as fixtures
+from tests import test_ncr as fixtures
 
 RUNTIME = Path(os.environ.get("NCR_VORTEX_RUNTIME", str(Path.home() / "VortexReader")))
 NODE = shutil.which("node.exe") or shutil.which("node")
